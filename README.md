@@ -1,2 +1,74 @@
-# ProfitPilot-Sports-AI
-Live sports betting research dashboard featuring NFL, NBA, MLB, NHL, college football, college basketball, soccer, and tennis. Track odds, analyze moneylines, spreads, totals, player props, and parlays, and manage paper bets with performance tracking. Powered by available live sports data. No real-money betting or automatic bet placements.
+# ProfitPilot Sports AI
+
+A Streamlit sports-odds research dashboard with NFL straight-pick screening,
+parlay estimates, and a local paper-bet tracker. It does not connect to
+sportsbooks or place bets.
+
+## NFL pick screening
+
+The NFL Picks tab screens main lines, game props and player props using odds
+from The Odds API:
+
+1. **Games & main lines** - moneyline, spread and total for every NFL game
+   (one request, about 3 credits per region).
+2. **Props for selected games** - player props (pass/rush/receiving yards,
+   receptions, attempts, completions, interceptions, anytime TD, and more) and
+   game props (team totals, 1st-half and 1st-quarter lines). Props come from
+   the per-game endpoint, so the cost is roughly games x markets x regions;
+   the tab shows the estimate before you scan.
+3. **Screen prices** - each price is compared with the average no-vig
+   probability that *other* bookmakers give the exact same selection: same
+   market, same player or team, same side and same line. A 64.5-yard line is
+   never compared with a 70.5-yard line.
+
+Other rules:
+
+- Games that have already kicked off are left out, because live prices
+  update unevenly across books.
+- Props posted with only one side (for example Anytime TD "Yes" with no "No")
+  cannot be de-vigged and are skipped.
+- Suggested parlays use legs from **one sportsbook at its own prices**, with
+  at most one leg per game, so the combined odds are ones you could actually
+  get. The hit chance multiplies leg estimates as if they were independent.
+- Straight picks and parlays can be saved to the local paper tracker.
+
+This is a market-comparison heuristic, **not an independent prediction model**.
+The estimated edge can be wrong, bookmaker prices may move, and parlays can
+have dependencies that the simple calculation does not capture. The app has
+no established profitability record and does not guarantee outcomes.
+
+## Run locally
+
+Requires Python 3.10 or newer and an API key from
+[The Odds API](https://the-odds-api.com/).
+
+```bash
+git clone https://github.com/smellycrabs/ProfitPilot-Sports-AI.git
+cd ProfitPilot-Sports-AI
+python -m venv .venv
+# macOS/Linux
+source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Enter the API key in the sidebar, open the **NFL Picks** tab and load the
+latest games. To keep the key out of the UI, configure Streamlit secrets
+with a `.streamlit/secrets.toml` file:
+
+```toml
+ODDS_API_KEY = "your-key"
+```
+
+Do not commit API keys or the local `profitpilot_sports.db` paper-tracking
+database.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The odds feed and its availability, pricing, and terms are controlled by The
+Odds API. Use paper tracking only, and follow local laws and provider terms.
