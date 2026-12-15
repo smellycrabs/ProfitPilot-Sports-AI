@@ -7,8 +7,16 @@ import plotly.express as px
 import requests
 import streamlit as st
 from betting import (
+    GAME_LINE_MARKETS,
+    GAME_PROP_MARKETS,
+    NFL_PLAYER_PROP_MARKETS,
     american_odds as american_from_decimal,
-    recommend_moneyline_bets,
+    best_prices,
+    has_started,
+    market_group,
+    market_label,
+    merge_event_markets,
+    screen_prices,
     suggest_parlays,
 )
 
@@ -50,7 +58,12 @@ PROPS = [
     "player_steals",
     "player_pass_yds",
     "player_pass_tds",
+    "player_pass_completions",
+    "player_pass_attempts",
+    "player_pass_interceptions",
     "player_rush_yds",
+    "player_rush_attempts",
+    "player_rush_reception_yds",
     "player_receptions",
     "player_reception_yds",
     "player_anytime_td",
@@ -288,6 +301,7 @@ def flatten(events):
                             f'{e.get("home_team", "Home")}'
                         ),
                         "bookmaker": b.get("title"),
+                        "player": o.get("description"),
                         "selection": o.get("name"),
                         "line": o.get("point"),
                         "odds": o.get("price")
@@ -727,178 +741,410 @@ with games_tab:
 
 
 # =====================================================
-# NFL MONEYLINE RECOMMENDATIONS
+# NFL PICKS: GAME LINES, GAME PROPS, PLAYER PROPS
 # =====================================================
+
+NFL_KEY = "americanfootball_nfl"
+
+REGION_OPTIONS = {
+    "US sportsbooks": "us",
+    "US + extra US sportsbooks (2× credits)": "us,us2",
+}
+
+
+def nfl_event_label(event):
+    return (
+        f'{event.get("away_team", "Away")} @ '
+        f'{event.get("home_team", "Home")} — '
+        f'{start_text(event.get("commence_time", ""))}'
+    )
+
+
+def pick_id(pick):
+    return f'{pick["event_id"]}|{pick["bookmaker_key"]}|{pick["selection_key"]}'
+
+
+def parlay_id(parlay):
+    return parlay["bookmaker"] + "||" + "||".join(
+        pick_id(leg) for leg in parlay["legs"]
+    )
+
+
+def parlay_text(parlay):
+    return " + ".join(
+        f'{leg["selection"]} [{leg["event"]}]'
+        for leg in parlay["legs"]
+    )
+
 
 with picks_tab:
 
-        st.subheader("NFL straight picks & parlays")
-        st.caption(
-            "Price-screening only: picks compare the best available NFL "
-            "moneyline price with a no-vig consensus from other books. "
-            "This is not a game-prediction model or a guarantee of value."
+    st.subheader("NFL picks: lines, game props & player props")
+    st.caption(
+        "Price-screening only: each price is compared with the no-vig "
+        "consensus of other sportsbooks for the same player, team, side "
+        "and line. This is not a game-prediction model or a guarantee "
+        "of value."
+    )
+
+    flash = st.session_state.pop("nfl_picks_flash", None)
+    if flash:
+        st.success(flash)
+
+    scan = st.session_state.setdefault(
+        "nfl_scan",
+        {"lines": [], "props": {}, "errors": [], "remaining": "—"},
+    )
+
+    if not api_key:
+        st.info("Add your Odds API key in the sidebar to scan NFL markets.")
+
+    else:
+        region_name = st.radio(
+            "Sportsbooks to compare",
+            list(REGION_OPTIONS),
+            horizontal=True,
+            key="nfl_regions",
+            help="More books make the consensus sturdier but cost more credits.",
+        )
+        regions = REGION_OPTIONS[region_name]
+        region_count = len(regions.split(","))
+
+        # ---------- Step 1: games and main lines ----------
+        st.markdown("##### 1 · Games & main lines")
+        line_markets = st.multiselect(
+            "Main markets",
+            list(GAME_LINE_MARKETS),
+            default=list(GAME_LINE_MARKETS),
+            format_func=market_label,
+            key="nfl_line_markets",
+        )
+        line_cost = max(len(line_markets), 1) * region_count
+        if st.button(
+            f"Load NFL games & lines (≈{line_cost} credits)",
+            key="nfl_load_lines",
+        ):
+            try:
+                with st.spinner("Loading NFL games..."):
+                    data, headers = api_get(
+                        f"/sports/{NFL_KEY}/odds",
+                        api_key,
+                        {
+                            "regions": regions,
+                            "markets": ",".join(line_markets or ["h2h"]),
+                            "oddsFormat": "american",
+                            "dateFormat": "iso",
+                        },
+                    )
+                scan.update({
+                    "lines": data if isinstance(data, list) else [],
+                    "props": {},
+                    "errors": [],
+                    "regions": regions,
+                    "remaining": headers.get("x-requests-remaining", "—"),
+                })
+                st.session_state["nfl_picks_flash"] = (
+                    f'Loaded {len(scan["lines"])} NFL games.'
+                )
+                st.rerun()
+            except Exception as error:
+                st.error(str(error))
+
+        upcoming = [
+            event for event in scan["lines"]
+            if event.get("id") and not has_started(event)
+        ]
+        live_count = len(scan["lines"]) - len(upcoming)
+
+        # ---------- Step 2: props per game ----------
+        if scan["lines"]:
+            st.markdown("##### 2 · Props for selected games")
+            if not upcoming:
+                st.info("All loaded games have started; props are only scanned pre-game.")
+            else:
+                game_ids = [event["id"] for event in upcoming]
+                game_labels = {event["id"]: nfl_event_label(event) for event in upcoming}
+                chosen_games = st.multiselect(
+                    "Games",
+                    game_ids,
+                    default=game_ids[:3],
+                    format_func=lambda event_id: game_labels[event_id],
+                    key="nfl_prop_games",
+                )
+                g1, g2 = st.columns(2)
+                with g1:
+                    player_markets = st.multiselect(
+                        "Player props",
+                        list(NFL_PLAYER_PROP_MARKETS),
+                        default=[
+                            "player_pass_yds",
+                            "player_rush_yds",
+                            "player_reception_yds",
+                            "player_receptions",
+                        ],
+                        format_func=market_label,
+                        key="nfl_player_markets",
+                    )
+                with g2:
+                    game_markets = st.multiselect(
+                        "Game props",
+                        list(GAME_PROP_MARKETS),
+                        default=["team_totals"],
+                        format_func=market_label,
+                        key="nfl_game_markets",
+                    )
+
+                prop_markets = player_markets + game_markets
+                prop_cost = len(chosen_games) * len(prop_markets) * region_count
+                st.caption(
+                    f"Up to {prop_cost} credits "
+                    f"({len(chosen_games)} games × {len(prop_markets)} markets × "
+                    f"{region_count} region{'s' if region_count > 1 else ''}). "
+                    f"Credits left: {scan.get('remaining', '—')}."
+                )
+
+                if st.button(
+                    "Scan props",
+                    disabled=not (chosen_games and prop_markets),
+                    key="nfl_scan_props",
+                ):
+                    errors = []
+                    progress = st.progress(0.0, text="Scanning props...")
+                    for number, event_id in enumerate(chosen_games, start=1):
+                        try:
+                            data, headers = api_get(
+                                f"/sports/{NFL_KEY}/events/{event_id}/odds",
+                                api_key,
+                                {
+                                    "regions": regions,
+                                    "markets": ",".join(prop_markets),
+                                    "oddsFormat": "american",
+                                    "dateFormat": "iso",
+                                },
+                            )
+                            if isinstance(data, dict):
+                                scan["props"][event_id] = data
+                            scan["remaining"] = headers.get(
+                                "x-requests-remaining",
+                                scan.get("remaining", "—"),
+                            )
+                        except Exception as error:
+                            errors.append(f"{game_labels[event_id]}: {error}")
+                        progress.progress(
+                            number / len(chosen_games),
+                            text=f"Scanned {number} of {len(chosen_games)} games",
+                        )
+                    scan["errors"] = errors
+                    st.session_state["nfl_picks_flash"] = (
+                        f"Scanned props for {len(chosen_games) - len(errors)} "
+                        f"of {len(chosen_games)} games."
+                    )
+                    st.rerun()
+
+            for error in scan.get("errors", []):
+                st.warning(error)
+
+        # ---------- Step 3: screen ----------
+        all_events = merge_event_markets(
+            scan["lines"] + list(scan["props"].values())
         )
 
-        minimum_edge = st.slider(
-            "Minimum estimated expected return per $1 staked",
-            min_value=0.0,
-            max_value=10.0,
-            value=2.0,
-            step=0.5,
-            format="%.1f%%",
-            key="minimum_pick_ev",
-        )
-        reference_books = st.number_input(
-            "Minimum other books in the consensus",
-            min_value=2,
-            max_value=10,
-            value=2,
-            step=1,
-            key="pick_reference_books",
-        )
+        if all_events:
+            st.markdown("##### 3 · Screen prices")
+            available_markets = sorted(
+                {
+                    market.get("key")
+                    for event in all_events
+                    for book in event.get("bookmakers", [])
+                    for market in book.get("markets", [])
+                    if market.get("key")
+                },
+                key=lambda key: (market_group(key), market_label(key)),
+            )
 
-        if sport != "americanfootball_nfl":
-            st.info("Select NFL in the sidebar to see NFL recommendations.")
-        elif market != "h2h":
-            st.info("Select Moneyline in the sidebar to scan NFL straight picks.")
-        elif not events:
-            st.info("Load NFL moneyline odds in the sidebar to scan for picks.")
-        else:
-            recommendations = recommend_moneyline_bets(
-                events,
+            f1, f2, f3 = st.columns([2, 1, 1])
+            with f1:
+                skipped_markets = st.multiselect(
+                    "Leave out markets",
+                    available_markets,
+                    format_func=market_label,
+                    key="nfl_skip_markets",
+                )
+                screen_markets = [
+                    key for key in available_markets
+                    if key not in skipped_markets
+                ]
+            with f2:
+                minimum_edge = st.slider(
+                    "Minimum estimated EV per $1",
+                    min_value=0.0,
+                    max_value=10.0,
+                    value=2.0,
+                    step=0.5,
+                    format="%.1f%%",
+                    key="minimum_pick_ev",
+                )
+            with f3:
+                reference_books = st.number_input(
+                    "Minimum other books in consensus",
+                    min_value=2,
+                    max_value=10,
+                    value=3,
+                    step=1,
+                    key="pick_reference_books",
+                )
+
+            candidates = [] if not screen_markets else screen_prices(
+                all_events,
+                markets=screen_markets,
                 min_ev=minimum_edge / 100,
                 min_reference_books=int(reference_books),
             )
-            parlays = suggest_parlays(recommendations)
+            recommendations = best_prices(candidates)
+            parlays = suggest_parlays(candidates)
+
+            if live_count:
+                st.caption(
+                    f"{live_count} game(s) already in progress were left out; "
+                    "live prices update unevenly across books."
+                )
 
             if not recommendations:
                 st.info(
-                    "No picks meet this threshold. The scan needs enough "
-                    "bookmakers to build a consensus; it will not invent picks."
+                    "No picks meet this threshold. A price needs enough other "
+                    "books offering the same player, side and line to build a "
+                    "consensus; the scan will not invent picks."
                 )
             else:
-                pick_rows = [
-                    {
-                        "Game": pick["event"],
-                        "Pick": pick["selection"],
-                        "Best book": pick["bookmaker"],
-                        "Odds": f'{pick["odds"]:+d}',
-                        "Consensus win estimate": (
-                            f'{pick["fair_probability"] * 100:.1f}%'
-                        ),
-                        "Estimated EV / $1": (
-                            f'{pick["expected_value"] * 100:+.1f}%'
-                        ),
-                    }
-                    for pick in recommendations
-                ]
                 st.dataframe(
-                    pd.DataFrame(pick_rows),
+                    pd.DataFrame([
+                        {
+                            "Game": pick["event"],
+                            "Kickoff": start_text(pick.get("commence_time") or ""),
+                            "Type": pick["bet_type"],
+                            "Pick": pick["selection"],
+                            "Best book": pick["bookmaker"],
+                            "Odds": f'{pick["odds"]:+d}',
+                            "Consensus win estimate": (
+                                f'{pick["fair_probability"] * 100:.1f}%'
+                            ),
+                            "Books in consensus": pick["reference_books"],
+                            "Estimated EV / $1": (
+                                f'{pick["expected_value"] * 100:+.1f}%'
+                            ),
+                        }
+                        for pick in recommendations
+                    ]),
                     use_container_width=True,
                     hide_index=True,
                 )
                 st.caption(
-                    "Consensus is the average no-vig probability from the "
-                    "other listed books; the book offering the best price is "
-                    "left out. Historical performance is not established."
+                    "Props with only one side posted (for example Anytime TD "
+                    "'Yes' with no 'No') can't be de-vigged and are skipped. "
+                    "Historical performance is not established."
                 )
 
-                pick_labels = [
-                    f'{pick["selection"]} • {pick["event"]} '
-                    f'@ {pick["odds"]:+d} ({pick["bookmaker"]})'
-                    for pick in recommendations
-                ]
-                selected_pick_index = st.selectbox(
-                    "Paper-track a straight pick",
-                    range(len(recommendations)),
-                    format_func=lambda index: pick_labels[index],
-                    key="straight_pick_to_track",
-                )
-                straight_stake = st.number_input(
-                    "Paper stake for straight pick ($)",
-                    min_value=0.01,
-                    value=5.0,
-                    step=1.0,
-                    key="straight_pick_stake",
-                )
+                picks_by_id = {pick_id(pick): pick for pick in recommendations}
+                s1, s2 = st.columns([3, 1])
+                with s1:
+                    chosen_pick = st.selectbox(
+                        "Paper-track a straight pick",
+                        list(picks_by_id),
+                        format_func=lambda key: (
+                            f'{picks_by_id[key]["selection"]} • '
+                            f'{picks_by_id[key]["event"]} @ '
+                            f'{picks_by_id[key]["odds"]:+d} '
+                            f'({picks_by_id[key]["bookmaker"]})'
+                        ),
+                        key="straight_pick_to_track",
+                    )
+                with s2:
+                    straight_stake = st.number_input(
+                        "Paper stake ($)",
+                        min_value=0.01,
+                        value=5.0,
+                        step=1.0,
+                        key="straight_pick_stake",
+                    )
                 if st.button("Save straight pick to paper tracker"):
-                    pick = recommendations[selected_pick_index]
+                    pick = picks_by_id[chosen_pick]
                     add_bet(
                         "NFL",
                         pick["event"],
-                        "Moneyline",
-                        pick["selection"],
+                        pick["bet_type"],
+                        f'{pick["selection"]} @ {pick["bookmaker"]}',
                         pick["odds"],
                         straight_stake,
                     )
-                    st.success("Straight pick saved to the paper tracker.")
+                    st.session_state["nfl_picks_flash"] = (
+                        "Straight pick saved to the paper tracker."
+                    )
                     st.rerun()
 
             st.markdown("#### Suggested parlays")
             if not parlays:
                 st.info(
-                    "No parlays meet the current screen. Parlays combine "
-                    "market estimates and assume legs from different games "
-                    "are independent."
+                    "No parlays meet the current screen. A parlay needs "
+                    "value legs from different games at the same sportsbook."
                 )
             else:
-                parlay_rows = []
-                for parlay in parlays:
-                    leg_text = " + ".join(
-                        f'{leg["selection"]} ({leg["event"]})'
-                        for leg in parlay["legs"]
-                    )
-                    parlay_rows.append({
-                        "Legs": leg_text,
-                        "Combined odds": f'{parlay["american_odds"]:+d}',
-                        "Estimated hit chance": (
-                            f'{parlay["fair_probability"] * 100:.1f}%'
-                        ),
-                        "Estimated EV / $1": (
-                            f'{parlay["expected_value"] * 100:+.1f}%'
-                        ),
-                    })
                 st.dataframe(
-                    pd.DataFrame(parlay_rows),
+                    pd.DataFrame([
+                        {
+                            "Book": parlay["bookmaker"],
+                            "Legs": parlay_text(parlay),
+                            "Combined odds": f'{parlay["american_odds"]:+d}',
+                            "Estimated hit chance": (
+                                f'{parlay["fair_probability"] * 100:.1f}%'
+                            ),
+                            "Estimated EV / $1": (
+                                f'{parlay["expected_value"] * 100:+.1f}%'
+                            ),
+                        }
+                        for parlay in parlays
+                    ]),
                     use_container_width=True,
                     hide_index=True,
                 )
+                st.caption(
+                    "Every leg is priced at the listed book, one leg per game. "
+                    "The hit chance multiplies leg estimates as if independent, "
+                    "so errors in each leg compound."
+                )
 
-                parlay_labels = [
-                    " + ".join(
-                        f'{leg["selection"]} ({leg["event"]})'
-                        for leg in parlay["legs"]
+                parlays_by_id = {parlay_id(parlay): parlay for parlay in parlays}
+                p1, p2 = st.columns([3, 1])
+                with p1:
+                    chosen_parlay = st.selectbox(
+                        "Paper-track a suggested parlay",
+                        list(parlays_by_id),
+                        format_func=lambda key: (
+                            f'{parlays_by_id[key]["bookmaker"]}: '
+                            f'{parlay_text(parlays_by_id[key])}'
+                        ),
+                        key="parlay_to_track",
                     )
-                    for parlay in parlays
-                ]
-                selected_parlay_index = st.selectbox(
-                    "Paper-track a suggested parlay",
-                    range(len(parlays)),
-                    format_func=lambda index: parlay_labels[index],
-                    key="parlay_to_track",
-                )
-                parlay_stake = st.number_input(
-                    "Paper stake for parlay ($)",
-                    min_value=0.01,
-                    value=2.0,
-                    step=1.0,
-                    key="suggested_parlay_stake",
-                )
+                with p2:
+                    parlay_stake = st.number_input(
+                        "Paper stake ($)",
+                        min_value=0.01,
+                        value=2.0,
+                        step=1.0,
+                        key="suggested_parlay_stake",
+                    )
                 if st.button("Save parlay to paper tracker"):
-                    parlay = parlays[selected_parlay_index]
-                    selection = " + ".join(
-                        f'{leg["selection"]} ({leg["event"]})'
-                        for leg in parlay["legs"]
-                    )
+                    parlay = parlays_by_id[chosen_parlay]
                     add_bet(
                         "NFL",
-                        "NFL parlay",
+                        f'NFL parlay ({parlay["bookmaker"]})',
                         "Parlay",
-                        selection,
+                        parlay_text(parlay),
                         american_from_decimal(parlay["decimal_odds"]),
                         parlay_stake,
                     )
-                    st.success("Parlay saved to the paper tracker.")
+                    st.session_state["nfl_picks_flash"] = (
+                        "Parlay saved to the paper tracker."
+                    )
                     st.rerun()
 
 
@@ -982,13 +1228,15 @@ with props_tab:
                             pdf[
                                 [
                                     "bookmaker",
+                                    "player",
                                     "selection",
                                     "line",
                                     "odds"
                                 ]
                             ].rename(columns={
                                 "bookmaker": "Sportsbook",
-                                "selection": "Player / selection",
+                                "player": "Player",
+                                "selection": "Selection",
                                 "line": "Line",
                                 "odds": "American odds"
                             }),
