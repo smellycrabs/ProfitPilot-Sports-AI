@@ -6,6 +6,11 @@ import pandas as pd
 import plotly.express as px
 import requests
 import streamlit as st
+from betting import (
+    american_odds as american_from_decimal,
+    recommend_moneyline_bets,
+    suggest_parlays,
+)
 
 st.set_page_config(
     page_title="ProfitPilot Sports AI",
@@ -508,8 +513,9 @@ d.metric(
 
 # ---------------- NAVIGATION ----------------
 
-games_tab, props_tab, analyzer_tab, parlay_tab, tracker_tab = st.tabs([
+games_tab, picks_tab, props_tab, analyzer_tab, parlay_tab, tracker_tab = st.tabs([
     "🏟️ Games & Odds",
+    "🏈 NFL Picks",
     "🎯 Player Props",
     "📊 Bet Analyzer",
     "➕ Parlay Lab",
@@ -718,6 +724,182 @@ with games_tab:
 
     else:
         st.caption("Scores not loaded yet.")
+
+
+# =====================================================
+# NFL MONEYLINE RECOMMENDATIONS
+# =====================================================
+
+with picks_tab:
+
+        st.subheader("NFL straight picks & parlays")
+        st.caption(
+            "Price-screening only: picks compare the best available NFL "
+            "moneyline price with a no-vig consensus from other books. "
+            "This is not a game-prediction model or a guarantee of value."
+        )
+
+        minimum_edge = st.slider(
+            "Minimum estimated expected return per $1 staked",
+            min_value=0.0,
+            max_value=10.0,
+            value=2.0,
+            step=0.5,
+            format="%.1f%%",
+            key="minimum_pick_ev",
+        )
+        reference_books = st.number_input(
+            "Minimum other books in the consensus",
+            min_value=2,
+            max_value=10,
+            value=2,
+            step=1,
+            key="pick_reference_books",
+        )
+
+        if sport != "americanfootball_nfl":
+            st.info("Select NFL in the sidebar to see NFL recommendations.")
+        elif market != "h2h":
+            st.info("Select Moneyline in the sidebar to scan NFL straight picks.")
+        elif not events:
+            st.info("Load NFL moneyline odds in the sidebar to scan for picks.")
+        else:
+            recommendations = recommend_moneyline_bets(
+                events,
+                min_ev=minimum_edge / 100,
+                min_reference_books=int(reference_books),
+            )
+            parlays = suggest_parlays(recommendations)
+
+            if not recommendations:
+                st.info(
+                    "No picks meet this threshold. The scan needs enough "
+                    "bookmakers to build a consensus; it will not invent picks."
+                )
+            else:
+                pick_rows = [
+                    {
+                        "Game": pick["event"],
+                        "Pick": pick["selection"],
+                        "Best book": pick["bookmaker"],
+                        "Odds": f'{pick["odds"]:+d}',
+                        "Consensus win estimate": (
+                            f'{pick["fair_probability"] * 100:.1f}%'
+                        ),
+                        "Estimated EV / $1": (
+                            f'{pick["expected_value"] * 100:+.1f}%'
+                        ),
+                    }
+                    for pick in recommendations
+                ]
+                st.dataframe(
+                    pd.DataFrame(pick_rows),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                st.caption(
+                    "Consensus is the average no-vig probability from the "
+                    "other listed books; the book offering the best price is "
+                    "left out. Historical performance is not established."
+                )
+
+                pick_labels = [
+                    f'{pick["selection"]} • {pick["event"]} '
+                    f'@ {pick["odds"]:+d} ({pick["bookmaker"]})'
+                    for pick in recommendations
+                ]
+                selected_pick_index = st.selectbox(
+                    "Paper-track a straight pick",
+                    range(len(recommendations)),
+                    format_func=lambda index: pick_labels[index],
+                    key="straight_pick_to_track",
+                )
+                straight_stake = st.number_input(
+                    "Paper stake for straight pick ($)",
+                    min_value=0.01,
+                    value=5.0,
+                    step=1.0,
+                    key="straight_pick_stake",
+                )
+                if st.button("Save straight pick to paper tracker"):
+                    pick = recommendations[selected_pick_index]
+                    add_bet(
+                        "NFL",
+                        pick["event"],
+                        "Moneyline",
+                        pick["selection"],
+                        pick["odds"],
+                        straight_stake,
+                    )
+                    st.success("Straight pick saved to the paper tracker.")
+                    st.rerun()
+
+            st.markdown("#### Suggested parlays")
+            if not parlays:
+                st.info(
+                    "No parlays meet the current screen. Parlays combine "
+                    "market estimates and assume legs from different games "
+                    "are independent."
+                )
+            else:
+                parlay_rows = []
+                for parlay in parlays:
+                    leg_text = " + ".join(
+                        f'{leg["selection"]} ({leg["event"]})'
+                        for leg in parlay["legs"]
+                    )
+                    parlay_rows.append({
+                        "Legs": leg_text,
+                        "Combined odds": f'{parlay["american_odds"]:+d}',
+                        "Estimated hit chance": (
+                            f'{parlay["fair_probability"] * 100:.1f}%'
+                        ),
+                        "Estimated EV / $1": (
+                            f'{parlay["expected_value"] * 100:+.1f}%'
+                        ),
+                    })
+                st.dataframe(
+                    pd.DataFrame(parlay_rows),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+                parlay_labels = [
+                    " + ".join(
+                        f'{leg["selection"]} ({leg["event"]})'
+                        for leg in parlay["legs"]
+                    )
+                    for parlay in parlays
+                ]
+                selected_parlay_index = st.selectbox(
+                    "Paper-track a suggested parlay",
+                    range(len(parlays)),
+                    format_func=lambda index: parlay_labels[index],
+                    key="parlay_to_track",
+                )
+                parlay_stake = st.number_input(
+                    "Paper stake for parlay ($)",
+                    min_value=0.01,
+                    value=2.0,
+                    step=1.0,
+                    key="suggested_parlay_stake",
+                )
+                if st.button("Save parlay to paper tracker"):
+                    parlay = parlays[selected_parlay_index]
+                    selection = " + ".join(
+                        f'{leg["selection"]} ({leg["event"]})'
+                        for leg in parlay["legs"]
+                    )
+                    add_bet(
+                        "NFL",
+                        "NFL parlay",
+                        "Parlay",
+                        selection,
+                        american_from_decimal(parlay["decimal_odds"]),
+                        parlay_stake,
+                    )
+                    st.success("Parlay saved to the paper tracker.")
+                    st.rerun()
 
 
 # =====================================================
