@@ -16,10 +16,26 @@ from The Odds API:
    game props (team totals, 1st-half and 1st-quarter lines). Props come from
    the per-game endpoint, so the cost is roughly games x markets x regions;
    the tab shows the estimate before you scan.
-3. **Screen prices** - each price is compared with the average no-vig
-   probability that *other* bookmakers give the exact same selection: same
-   market, same player or team, same side and same line. A 64.5-yard line is
-   never compared with a 70.5-yard line.
+3. **Screen prices** - each price is compared with the no-vig probability
+   that *other* bookmakers give the same selection: same market, same player
+   or team, same side and same line.
+
+How the fair price is estimated (details and tests in
+[research/FINDINGS.md](research/FINDINGS.md)):
+
+- **Additive (Shin) margin removal** by default; it was the best-calibrated
+  method on 5,487 NFL closing moneylines.
+- **Sharp books count more on game lines.** The default sportsbook preset adds
+  Pinnacle at no extra credit cost (up to 10 named books cost the same as one
+  region), and Pinnacle, Circa and Betfair are weighted 3-6x. Player props stay
+  equal-weighted because no book is reliably sharp on props.
+- **Nearby NFL lines are converted, not ignored.** A book at -6 is compared
+  with one at -6.5 using 27 seasons of NFL final margins, so key numbers like
+  3 and 7 keep their real weight. Whole-number lines include the push chance.
+- **Stale quotes are dropped** when a book's market is much older than the
+  freshest quote.
+- Each pick gets a **confidence** label (High / Medium / Low), and suggested
+  parlays only use Medium/High legs.
 
 Other rules:
 
@@ -30,7 +46,11 @@ Other rules:
 - Suggested parlays use legs from **one sportsbook at its own prices**, with
   at most one leg per game, so the combined odds are ones you could actually
   get. The hit chance multiplies leg estimates as if they were independent.
-- Straight picks and parlays can be saved to the local paper tracker.
+- Straight picks and parlays can be saved to the local paper tracker. Saved
+  straight picks track **closing line value (CLV)**: every scan before kickoff
+  refreshes the consensus, and the last one becomes the closing line. Average
+  CLV over a few hundred picks is the quickest honest read on whether the
+  picks have an edge.
 
 This is a market-comparison heuristic, **not an independent prediction model**.
 The estimated edge can be wrong, bookmaker prices may move, and parlays can
@@ -69,6 +89,11 @@ database.
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+Research scripts that back the defaults live in `research/` (see
+`research/FINDINGS.md` for how to rerun them). The NFL key-number tables in
+`data/nfl_line_tables.json` are rebuilt with
+`python scripts/build_nfl_line_tables.py`.
 
 The odds feed and its availability, pricing, and terms are controlled by The
 Odds API. Use paper tracking only, and follow local laws and provider terms.

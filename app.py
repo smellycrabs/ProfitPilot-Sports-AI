@@ -6,12 +6,16 @@ import pandas as pd
 import plotly.express as px
 import requests
 import streamlit as st
+import json
 from betting import (
     GAME_LINE_MARKETS,
     GAME_PROP_MARKETS,
     NFL_PLAYER_PROP_MARKETS,
     american_odds as american_from_decimal,
+    DEVIG_METHODS,
     best_prices,
+    closing_line_value,
+    consensus_probability,
     has_started,
     market_group,
     market_label,
@@ -202,6 +206,29 @@ def db_setup():
         """)
 
 
+    # Columns for closing-line value (CLV) tracking; added in place so
+    # existing journals keep working.
+    clv_columns = {
+        "event_id": "TEXT",
+        "market": "TEXT",
+        "selection_key": "TEXT",
+        "bookmaker_key": "TEXT",
+        "commence_time": "TEXT",
+        "fair_prob": "REAL",
+        "close_fair_prob": "REAL",
+        "close_captured_at": "TEXT",
+    }
+    with sqlite3.connect(DB) as c:
+        existing = {
+            row[1] for row in c.execute("PRAGMA table_info(paper_bets)")
+        }
+        for column, kind in clv_columns.items():
+            if column not in existing:
+                c.execute(
+                    f"ALTER TABLE paper_bets ADD COLUMN {column} {kind}"
+                )
+
+
 db_setup()
 
 
@@ -329,9 +356,10 @@ def bets_df():
         )
 
 
-def add_bet(sport, event, kind, selection, odds, stake):
+def add_bet(sport, event, kind, selection, odds, stake, meta=None):
     odds = int(odds)
     stake = float(stake)
+    meta = meta or {}
 
     if odds == 0 or stake <= 0:
         raise ValueError(
@@ -349,9 +377,15 @@ def add_bet(sport, event, kind, selection, odds, stake):
             odds,
             stake,
             potential_profit,
-            status
+            status,
+            event_id,
+            market,
+            selection_key,
+            bookmaker_key,
+            commence_time,
+            fair_prob
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?)
         """, (
             datetime.now(timezone.utc).isoformat(),
             sport,
@@ -360,8 +394,57 @@ def add_bet(sport, event, kind, selection, odds, stake):
             selection,
             odds,
             stake,
-            profit(stake, odds)
+            profit(stake, odds),
+            meta.get("event_id"),
+            meta.get("market"),
+            json.dumps(meta["selection_key"]) if meta.get("selection_key") else None,
+            meta.get("bookmaker_key"),
+            meta.get("commence_time"),
+            meta.get("fair_prob"),
         ))
+
+
+def record_closing_consensus(events, devig="additive", book_weights=None):
+    """Store the latest pre-game consensus for open tracked picks.
+
+    Each scan before kickoff overwrites the previous value, so the last scan
+    before the game starts becomes the closing-line estimate used for CLV.
+    """
+    by_id = {
+        event["id"]: event for event in events
+        if event.get("id") and not has_started(event)
+    }
+    if not by_id:
+        return 0
+    updated = 0
+    with sqlite3.connect(DB) as c:
+        rows = c.execute(
+            """
+            SELECT id, event_id, selection_key
+            FROM paper_bets
+            WHERE status='OPEN' AND selection_key IS NOT NULL
+            """
+        ).fetchall()
+        for bet_id, event_id, key_json in rows:
+            event = by_id.get(event_id)
+            if event is None:
+                continue
+            probability = consensus_probability(
+                event, tuple(json.loads(key_json)),
+                devig=devig, book_weights=book_weights,
+            )
+            if probability is None:
+                continue
+            c.execute(
+                """
+                UPDATE paper_bets
+                SET close_fair_prob=?, close_captured_at=?
+                WHERE id=?
+                """,
+                (probability, datetime.now(timezone.utc).isoformat(), bet_id),
+            )
+            updated += 1
+    return updated
 
 
 def settle(bet_id, result):
@@ -746,9 +829,26 @@ with games_tab:
 
 NFL_KEY = "americanfootball_nfl"
 
+# Odds API cost: each region, or each group of up to 10 named bookmakers,
+# counts once per market. The presets with Pinnacle cost the same as one or
+# two regions but add a sharp reference line.
+SHARP_PLUS_US = (
+    "pinnacle,draftkings,fanduel,betmgm,williamhill_us,"
+    "betrivers,fanatics,bovada,lowvig,betonlineag"
+)
+SHARP_PLUS_US_WIDE = SHARP_PLUS_US + (
+    ",circasports,betfair_ex_eu,espnbet,hardrockbet,ballybet,"
+    "betparx,fliff,mybookieag,betus,novig"
+)
 REGION_OPTIONS = {
-    "US sportsbooks": "us",
-    "US + extra US sportsbooks (2× credits)": "us,us2",
+    "US books + Pinnacle sharp line (1× credits)": {
+        "bookmakers": SHARP_PLUS_US, "units": 1,
+    },
+    "20 books incl. Pinnacle, Circa, Betfair (2× credits)": {
+        "bookmakers": SHARP_PLUS_US_WIDE, "units": 2,
+    },
+    "US sportsbooks (1× credits)": {"regions": "us", "units": 1},
+    "US + extra US sportsbooks (2× credits)": {"regions": "us,us2", "units": 2},
 }
 
 
@@ -805,10 +905,18 @@ with picks_tab:
             list(REGION_OPTIONS),
             horizontal=True,
             key="nfl_regions",
-            help="More books make the consensus sturdier but cost more credits.",
+            help=(
+                "Pinnacle's prices are the most accurate public reference for "
+                "game lines, so the Pinnacle presets give the best consensus "
+                "at no extra cost. Caesars, Circa and Fanatics need a paid "
+                "Odds API plan; books you can't access are simply skipped."
+            ),
         )
-        regions = REGION_OPTIONS[region_name]
-        region_count = len(regions.split(","))
+        book_params = {
+            key: value for key, value in REGION_OPTIONS[region_name].items()
+            if key != "units"
+        }
+        region_count = REGION_OPTIONS[region_name]["units"]
 
         # ---------- Step 1: games and main lines ----------
         st.markdown("##### 1 · Games & main lines")
@@ -830,7 +938,7 @@ with picks_tab:
                         f"/sports/{NFL_KEY}/odds",
                         api_key,
                         {
-                            "regions": regions,
+                            **book_params,
                             "markets": ",".join(line_markets or ["h2h"]),
                             "oddsFormat": "american",
                             "dateFormat": "iso",
@@ -840,7 +948,6 @@ with picks_tab:
                     "lines": data if isinstance(data, list) else [],
                     "props": {},
                     "errors": [],
-                    "regions": regions,
                     "remaining": headers.get("x-requests-remaining", "—"),
                 })
                 st.session_state["nfl_picks_flash"] = (
@@ -899,7 +1006,7 @@ with picks_tab:
                 st.caption(
                     f"Up to {prop_cost} credits "
                     f"({len(chosen_games)} games × {len(prop_markets)} markets × "
-                    f"{region_count} region{'s' if region_count > 1 else ''}). "
+                    f"{region_count} book group{'s' if region_count > 1 else ''}). "
                     f"Credits left: {scan.get('remaining', '—')}."
                 )
 
@@ -916,7 +1023,7 @@ with picks_tab:
                                 f"/sports/{NFL_KEY}/events/{event_id}/odds",
                                 api_key,
                                 {
-                                    "regions": regions,
+                                    **book_params,
                                     "markets": ",".join(prop_markets),
                                     "oddsFormat": "american",
                                     "dateFormat": "iso",
@@ -979,7 +1086,7 @@ with picks_tab:
                     "Minimum estimated EV per $1",
                     min_value=0.0,
                     max_value=10.0,
-                    value=2.0,
+                    value=3.0,
                     step=0.5,
                     format="%.1f%%",
                     key="minimum_pick_ev",
@@ -994,12 +1101,64 @@ with picks_tab:
                     key="pick_reference_books",
                 )
 
+            with st.expander("Advanced accuracy settings"):
+                a1, a2 = st.columns(2)
+                with a1:
+                    devig_method = st.selectbox(
+                        "Remove the bookmaker margin with",
+                        DEVIG_METHODS,
+                        format_func={
+                            "additive": "Additive / Shin (best on NFL data)",
+                            "multiplicative": "Multiplicative (old default)",
+                            "power": "Power",
+                            "conservative": "Most conservative of all three",
+                        }.get,
+                        key="nfl_devig",
+                    )
+                    sharp_weighting = st.toggle(
+                        "Weight sharp books (Pinnacle, Circa, Betfair) more on game lines",
+                        value=True,
+                        key="nfl_sharp_weights",
+                    )
+                with a2:
+                    convert_spreads = st.toggle(
+                        "Use nearby spread/total lines via NFL key numbers",
+                        value=True,
+                        key="nfl_convert_lines",
+                    )
+                    stale_minutes = st.number_input(
+                        "Ignore quotes older than the freshest by (minutes)",
+                        min_value=5,
+                        max_value=240,
+                        value=30,
+                        step=5,
+                        key="nfl_stale_minutes",
+                    )
+                st.caption(
+                    "Defaults come from tests on 5,487 NFL closing lines and a "
+                    "market simulation; see research/FINDINGS.md in the repo."
+                )
+            weights = None if sharp_weighting else {}
+
             candidates = [] if not screen_markets else screen_prices(
                 all_events,
                 markets=screen_markets,
                 min_ev=minimum_edge / 100,
                 min_reference_books=int(reference_books),
+                devig=devig_method,
+                book_weights=weights,
+                stale_minutes=int(stale_minutes),
+                convert_lines=convert_spreads,
             )
+            captured = record_closing_consensus(
+                all_events, devig=devig_method, book_weights=weights
+            )
+            if captured:
+                st.caption(
+                    f"Updated the pre-game consensus for {captured} tracked "
+                    "pick(s); the last scan before kickoff becomes the closing "
+                    "line in the paper tracker."
+                )
             recommendations = best_prices(candidates)
             parlays = suggest_parlays(candidates)
 
@@ -1028,7 +1187,18 @@ with picks_tab:
                             "Consensus win estimate": (
                                 f'{pick["fair_probability"] * 100:.1f}%'
                             ),
-                            "Books in consensus": pick["reference_books"],
+                            "Books in consensus": (
+                                f'{pick["reference_books"]}'
+                                + (
+                                    f' ({pick["converted_references"]} at nearby line)'
+                                    if pick["converted_references"] else ""
+                                )
+                            ),
+                            "Confidence": pick["confidence"],
+                            "Push chance": (
+                                f'{pick["push_probability"] * 100:.1f}%'
+                                if pick["push_probability"] else "—"
+                            ),
                             "Estimated EV / $1": (
                                 f'{pick["expected_value"] * 100:+.1f}%'
                             ),
@@ -1039,9 +1209,12 @@ with picks_tab:
                     hide_index=True,
                 )
                 st.caption(
-                    "Props with only one side posted (for example Anytime TD "
-                    "'Yes' with no 'No') can't be de-vigged and are skipped. "
-                    "Historical performance is not established."
+                    "Confidence: High = a sharp book (Pinnacle, Circa, Betfair) "
+                    "plus 2+ other books agree on the fair price; Medium = a "
+                    "sharp book or 4+ books; Low = fewer, softer books. In "
+                    "testing, Low-confidence edges were the most overstated. "
+                    "Props with only one side posted can't be de-vigged and "
+                    "are skipped. Historical performance is not established."
                 )
 
                 picks_by_id = {pick_id(pick): pick for pick in recommendations}
@@ -1075,6 +1248,14 @@ with picks_tab:
                         f'{pick["selection"]} @ {pick["bookmaker"]}',
                         pick["odds"],
                         straight_stake,
+                        meta={
+                            "event_id": pick["event_id"],
+                            "market": pick["market"],
+                            "selection_key": list(pick["selection_key"]),
+                            "bookmaker_key": pick["bookmaker_key"],
+                            "commence_time": pick["commence_time"],
+                            "fair_prob": pick["fair_probability"],
+                        },
                     )
                     st.session_state["nfl_picks_flash"] = (
                         "Straight pick saved to the paper tracker."
@@ -1085,7 +1266,8 @@ with picks_tab:
             if not parlays:
                 st.info(
                     "No parlays meet the current screen. A parlay needs "
-                    "value legs from different games at the same sportsbook."
+                    "Medium/High-confidence value legs from different games "
+                    "at the same sportsbook."
                 )
             else:
                 st.dataframe(
@@ -1107,9 +1289,10 @@ with picks_tab:
                     hide_index=True,
                 )
                 st.caption(
-                    "Every leg is priced at the listed book, one leg per game. "
-                    "The hit chance multiplies leg estimates as if independent, "
-                    "so errors in each leg compound."
+                    "Every leg is priced at the listed book, one leg per game, "
+                    "and only Medium/High-confidence legs are used. The hit "
+                    "chance multiplies leg estimates as if independent, so "
+                    "errors in each leg compound."
                 )
 
                 parlays_by_id = {parlay_id(parlay): parlay for parlay in parlays}
@@ -1588,8 +1771,25 @@ with tracker_tab:
             else 0
         )
 
-        x, y, z, w = st.columns(4)
+        clv = bets.apply(
+            lambda row: closing_line_value(row.odds, row.close_fair_prob)
+            if pd.notna(row.get("close_fair_prob")) else None,
+            axis=1,
+        ) if "close_fair_prob" in bets else pd.Series(dtype=float)
+        bets["clv"] = clv
+        tracked = bets["clv"].dropna()
 
+        x, y, z, w, v = st.columns(5)
+
+        v.metric(
+            "Avg closing line value",
+            f"{tracked.mean() * 100:+.1f}%" if len(tracked) else "—",
+            help=(
+                "How much better your price was than the last pre-game "
+                "consensus. Across large samples it is the best early sign "
+                "of a real edge; win/loss records need thousands of bets."
+            ),
+        )
         x.metric("Open entries", len(opened))
         y.metric("Wins", wins)
 
@@ -1659,9 +1859,14 @@ with tracker_tab:
                     "stake",
                     "status",
                     "result",
-                    "actual_profit"
+                    "actual_profit",
+                    "clv",
                 ]
-            ].rename(columns={
+            ].assign(
+                clv=lambda frame: frame.clv.map(
+                    lambda value: f"{value * 100:+.1f}%" if pd.notna(value) else "—"
+                )
+            ).rename(columns={
                 "id": "ID",
                 "created_at": "Date",
                 "sport": "Sport",
@@ -1672,11 +1877,20 @@ with tracker_tab:
                 "stake": "Paper stake",
                 "status": "Status",
                 "result": "Result",
-                "actual_profit": "Paper P/L"
+                "actual_profit": "Paper P/L",
+                "clv": "CLV",
             }),
             use_container_width=True,
             hide_index=True
         )
+
+        if len(tracked):
+            st.caption(
+                f"CLV is measured on {len(tracked)} pick(s) saved from the NFL "
+                "Picks tab. Scan again shortly before kickoff to capture a "
+                "closing line. Positive average CLV over a few hundred picks "
+                "is a much faster signal than profit."
+            )
 
         if not settled.empty:
 

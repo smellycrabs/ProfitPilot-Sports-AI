@@ -4,8 +4,11 @@ from datetime import datetime, timezone
 
 from betting import (
     american_odds,
+    closing_line_value,
+    consensus_probability,
     decimal_odds,
     merge_event_markets,
+    no_vig,
     recommend_bets,
     recommend_moneyline_bets,
     screen_prices,
@@ -176,10 +179,20 @@ class MarketScreeningTests(unittest.TestCase):
             "RefC": spread(2.5, -130, 110),
         })]
 
-        picks = recommend_bets(games, markets=["spreads"])
+        picks = recommend_bets(
+            games, markets=["spreads"], convert_lines=False
+        )
         self.assertEqual(len(picks), 1)
         self.assertEqual(picks[0]["selection"], "Away +3.5 (Spread)")
         self.assertEqual(picks[0]["reference_books"], 2)
+
+        # With line conversion, RefC's +2.5 is re-priced to +3.5 and joins.
+        converted = [
+            pick for pick in recommend_bets(games, markets=["spreads"])
+            if pick["bookmaker"] == "ValueBook"
+        ]
+        self.assertEqual(converted[0]["reference_books"], 3)
+        self.assertEqual(converted[0]["converted_references"], 1)
 
     def test_one_sided_prop_is_skipped(self):
         yes_only = [{"name": "Yes", "description": "Back One", "price": 200}]
@@ -218,10 +231,13 @@ class MarketScreeningTests(unittest.TestCase):
         ]
         candidates = screen_prices(games, markets=["h2h"])
         # Each game's value is at a different book, so no placeable parlay.
-        self.assertEqual(suggest_parlays(candidates), [])
+        self.assertEqual(suggest_parlays(candidates, min_confidence=None), [])
 
         games[1]["bookmakers"][0]["markets"][0]["outcomes"][0]["price"] = 120
-        parlays = suggest_parlays(screen_prices(games, markets=["h2h"]))
+        candidates = screen_prices(games, markets=["h2h"])
+        # Three plain reference books = Low confidence: kept out by default.
+        self.assertEqual(suggest_parlays(candidates), [])
+        parlays = suggest_parlays(candidates, min_confidence=None)
         self.assertTrue(parlays)
         for parlay in parlays:
             books = {leg["bookmaker"] for leg in parlay["legs"]}
@@ -246,6 +262,84 @@ class MarketScreeningTests(unittest.TestCase):
             [m["key"] for m in books["BookB"]["markets"]],
             ["player_pass_yds"],
         )
+
+
+def two_way(book, market, a, b):
+    return {"key": book, "title": book, "markets": [{"key": market, "outcomes": [a, b]}]}
+
+
+class AccuracyFeatureTests(unittest.TestCase):
+    def test_additive_devig_gives_favourites_more_than_multiplicative(self):
+        implied = [1 / decimal_odds(-600), 1 / decimal_odds(440)]
+        mult = no_vig(implied, "multiplicative")
+        add = no_vig(implied, "additive")
+        self.assertAlmostEqual(sum(add), 1.0)
+        self.assertGreater(add[0], mult[0])
+        conservative = no_vig(implied, "conservative")
+        self.assertLessEqual(conservative[1], min(mult[1], add[1]))
+
+    def test_sharp_book_pulls_game_line_consensus(self):
+        sharp_home = {"name": "Home", "price": -150}
+        books = [
+            two_way("pinnacle", "h2h", {"name": "Away", "price": 130}, sharp_home),
+            two_way("soft1", "h2h", {"name": "Away", "price": -110}, {"name": "Home", "price": -110}),
+            two_way("soft2", "h2h", {"name": "Away", "price": -110}, {"name": "Home", "price": -110}),
+        ]
+        game = {"id": "g", "away_team": "Away", "home_team": "Home", "bookmakers": books}
+        key = ("h2h", None, "Home", None)
+        weighted = consensus_probability(game, key)
+        equal = consensus_probability(game, key, book_weights={})
+        self.assertGreater(weighted, equal)
+        self.assertGreater(weighted, 0.55)
+
+    def test_player_props_ignore_sharp_weights(self):
+        books = [
+            {"key": "pinnacle", "title": "pinnacle", "markets": [{"key": "player_pass_yds", "outcomes": over_under("QB", 250.5, 130, -150)}]},
+            {"key": "soft1", "title": "soft1", "markets": [{"key": "player_pass_yds", "outcomes": over_under("QB", 250.5, -110, -110)}]},
+        ]
+        game = {"id": "g", "bookmakers": books}
+        key = ("player_pass_yds", "QB", "Over", 250.5)
+        self.assertAlmostEqual(
+            consensus_probability(game, key),
+            consensus_probability(game, key, book_weights={}),
+        )
+
+    def test_stale_reference_quotes_are_dropped(self):
+        def book(key, away, home, updated):
+            return {"key": key, "title": key, "markets": [{
+                "key": "h2h", "last_update": updated,
+                "outcomes": [{"name": "Away", "price": away}, {"name": "Home", "price": home}],
+            }]}
+        game = {"id": "g", "away_team": "Away", "home_team": "Home", "bookmakers": [
+            book("value", 120, -140, "2026-12-14T20:00:00Z"),
+            book("fresh1", -110, -110, "2026-12-14T20:00:00Z"),
+            book("fresh2", -110, -110, "2026-12-14T19:59:00Z"),
+            book("old", -110, -110, "2026-12-14T18:00:00Z"),
+        ]}
+        pick = recommend_bets([game], markets=["h2h"], min_ev=0.05)[0]
+        self.assertEqual(pick["bookmaker"], "value")
+        self.assertEqual(pick["reference_books"], 2)
+        keep_all = recommend_bets([game], markets=["h2h"], min_ev=0.05, stale_minutes=None)
+        self.assertEqual(keep_all[0]["reference_books"], 3)
+
+    def test_crossing_three_is_worth_more_than_crossing_five(self):
+        import lines
+        p3, push3 = lines.convert("spreads", "Fav", -2.5, 0.5, -3)
+        p5, _ = lines.convert("spreads", "Fav", -4.5, 0.5, -5)
+        self.assertLess(p3, p5)
+        self.assertGreater(push3, 0.06)
+
+    def test_whole_number_spread_ev_accounts_for_push(self):
+        from betting import expected_value
+        ev_half, push_half = expected_value("spreads", "Fav", -3.5, 0.55, -110)
+        ev_whole, push_whole = expected_value("spreads", "Fav", -3, 0.55, -110)
+        self.assertEqual(push_half, 0.0)
+        self.assertGreater(push_whole, 0.05)
+        self.assertLess(abs(ev_whole), abs(ev_half))
+
+    def test_closing_line_value(self):
+        self.assertAlmostEqual(closing_line_value(110, 0.5), 0.05)
+        self.assertIsNone(closing_line_value(110, None))
 
 
 if __name__ == "__main__":
