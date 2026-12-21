@@ -57,6 +57,24 @@ The estimated edge can be wrong, bookmaker prices may move, and parlays can
 have dependencies that the simple calculation does not capture. The app has
 no established profitability record and does not guarantee outcomes.
 
+## DraftKings lineups
+
+The DraftKings Lineups tab builds NFL Classic and Showdown lineups:
+
+1. On DraftKings, open a contest's draft screen, choose **Export to CSV** and
+   upload the file.
+2. **Load odds for this slate** turns player props into expected DraftKings
+   points. It costs 2 credits plus 7 per game. DSTs and kickers are projected
+   from implied team totals. Without props, players use DraftKings' season average.
+3. Adjust projections, lock or remove players, and build. **Cash** maximizes the
+   projection; **Tournament** stacks the QB with receivers and ranks by upside.
+4. Download a CSV for DraftKings' lineup upload page.
+
+A player whose game was scanned but who has no posted line is projected at zero,
+because he is usually out or barely playing. Calibration numbers come from
+2023-25 nflverse stats (`research/exp_dfs.py`). The margin removed from
+anytime-TD prices (15%) is an assumption. Lineups have no track record yet.
+
 ## Run locally
 
 Requires Python 3.10 or newer and an API key from

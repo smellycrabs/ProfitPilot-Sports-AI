@@ -7,6 +7,7 @@ import plotly.express as px
 import requests
 import streamlit as st
 import json
+import dfs_tab
 from betting import (
     GAME_LINE_MARKETS,
     GAME_PROP_MARKETS,
@@ -610,9 +611,10 @@ d.metric(
 
 # ---------------- NAVIGATION ----------------
 
-games_tab, picks_tab, props_tab, analyzer_tab, parlay_tab, tracker_tab = st.tabs([
+games_tab, picks_tab, draft_tab, props_tab, analyzer_tab, parlay_tab, tracker_tab = st.tabs([
     "🏟️ Games & Odds",
     "🏈 NFL Picks",
+    "🧢 DraftKings Lineups",
     "🎯 Player Props",
     "📊 Bet Analyzer",
     "➕ Parlay Lab",
@@ -1329,6 +1331,14 @@ with picks_tab:
                         "Parlay saved to the paper tracker."
                     )
                     st.rerun()
+
+
+# =====================================================
+# DRAFTKINGS LINEUPS
+# =====================================================
+
+with draft_tab:
+    dfs_tab.render(api_key, api_get, SHARP_PLUS_US, st.session_state["nfl_scan"])
 
 
 # =====================================================
