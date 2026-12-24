@@ -2,8 +2,10 @@ import csv
 import io
 import random
 import unittest
+from datetime import datetime
 
 import dfs
+import weather
 
 GAMES = [("BUF", "MIA", "12/27/2026 01:00PM ET"), ("KC", "DEN", "12/27/2026 04:25PM ET"),
          ("DAL", "PHI", "12/27/2026 08:20PM ET")]
@@ -103,6 +105,41 @@ class ProjectionTests(unittest.TestCase):
         # Miami favoured by 3 in a 48 total: 25.5 - 22.5
         self.assertAlmostEqual(projected["BUF DST A"]["projection"], 16.90 - 0.483 * 25.5, 1)
         self.assertGreater(projected["MIA K A"]["projection"], projected["BUF K A"]["projection"])
+
+
+class WeatherTests(unittest.TestCase):
+    def test_adjustment(self):
+        rain, wind = {"rain": True, "wind": 5}, {"rain": False, "wind": 20}
+        adjust = dfs.weather_adjusted
+        self.assertAlmostEqual(adjust(20, "QB", "Season average", rain), 17.2)
+        self.assertAlmostEqual(adjust(20, "QB", "Props", rain), 18.6)
+        self.assertAlmostEqual(adjust(10, "WR", "Season average", wind), 9.4)
+        self.assertAlmostEqual(adjust(8, "K", "Game line", {"rain": True, "wind": 15}), 6.8)
+        self.assertEqual(adjust(15, "RB", "Props", rain), 15)
+        self.assertEqual(adjust(15, "QB", "Props", {"rain": False, "wind": 14}), 15)
+        self.assertEqual(adjust(15, "QB", "Props", None), 15)
+
+    def test_only_the_wet_game_changes(self):
+        _, players = dfs.parse_salaries(salary_csv())
+        dry = {p["key"]: p for p in dfs.project_players(players, [])}
+        wet = dfs.project_players(players, [], {"BUF@MIA": {"rain": True, "wind": 0}})
+        for p in wet:
+            same = p["projection"] == dry[p["key"]]["projection"]
+            self.assertEqual(same, p["game"] != "BUF@MIA" or p["position"] in ("RB", "DST"))
+
+    def test_forecast_window(self):
+        times = [f"2026-12-25T{h:02d}:00" for h in range(24)]
+        wet = [1.0 if 1 <= h <= 4 else 0.0 for h in range(24)]
+        hourly = {"time": times, "rain": wet, "showers": [0] * 24,
+                  "precipitation_probability": [90 * w for w in wet],
+                  "wind_speed_10m": [18 if w else 3 for w in wet]}
+        # 8:15 PM Eastern on the 24th is 01:15 GMT on the 25th.
+        self.assertEqual(weather.summarize(hourly, datetime(2026, 12, 24, 20, 15)),
+                         {"rain": True, "wind": 18})
+        self.assertEqual(weather.summarize(hourly, datetime(2026, 12, 25, 13, 0)),
+                         {"rain": False, "wind": 3})
+        self.assertIsNone(weather.summarize(hourly, datetime(2027, 1, 25, 13, 0)))
+        self.assertEqual(weather.forecast("DAL", None), {"rain": False, "wind": 0})
 
 
 class OptimizerTests(unittest.TestCase):
