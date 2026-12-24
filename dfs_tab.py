@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 import dfs
+import weather
 from betting import has_started, merge_event_markets
 
 NFL_KEY = "americanfootball_nfl"
@@ -42,6 +43,44 @@ def _has_props(event):
         return False
     found = {m.get("key") for b in event.get("bookmakers", []) for m in b.get("markets", [])}
     return {"player_rush_yds", "player_reception_yds", "player_anytime_td"} <= found
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def _forecast(home, kickoff):
+    return weather.forecast(home, kickoff)
+
+
+def _weather_inputs(players, games):
+    """Forecast for every game, which the user can correct."""
+    rows, failed = [], []
+    for game in games:
+        kickoff = next((p["kickoff"] for p in players if p["game"] == game), None)
+        try:
+            found = _forecast(game.split("@")[-1], kickoff)
+        except Exception:
+            found = None
+        if found is None:
+            failed.append(game)
+            found = {"rain": False, "wind": 0}
+        rows.append({"Game": game, "Rain": found["rain"], "Wind (mph)": found["wind"]})
+    st.markdown("**Weather at kickoff**")
+    if failed:
+        st.warning(f"No forecast for {', '.join(failed)}. Enter it below if it's "
+                   "wet or windy.")
+    edited = st.data_editor(
+        pd.DataFrame(rows), disabled=["Game"], hide_index=True, use_container_width=True,
+        column_config={"Wind (mph)": st.column_config.NumberColumn(min_value=0, max_value=60)},
+        key=f"dfs_weather_{hash(tuple(tuple(r.values()) for r in rows))}")
+    st.caption(
+        "Rain, or wind of 15+ mph, lowers quarterbacks, receivers, tight ends and "
+        "kickers. Use sustained wind, not gusts. Domes and retractable roofs count "
+        "as indoors.")
+    wet = list(edited.loc[edited["Rain"], "Game"])
+    if wet:
+        st.info(f"Rain expected: {', '.join(wet)}. From 2014 to 2026, 65% of 160 rain "
+                "games finished under the closing total.")
+    return {r["Game"]: {"rain": r["Rain"], "wind": r["Wind (mph)"]}
+            for r in edited.to_dict("records")}
 
 
 def _lineup_table(lineup):
@@ -108,9 +147,11 @@ def render(api_key, api_get, bookmakers, scan):
             "inactive before you enter."
         )
 
+    conditions = _weather_inputs(players, games)
     events = merge_event_markets(list(scan["props"].values()) + scan["lines"])
     projected = dfs.project_players(
-        players, [e for e in events if dfs.event_game(e) in games and not has_started(e)])
+        players, [e for e in events if dfs.event_game(e) in games and not has_started(e)],
+        conditions)
     projected.sort(key=lambda p: -p["projection"])
 
     st.markdown("##### 3 · Adjust players")

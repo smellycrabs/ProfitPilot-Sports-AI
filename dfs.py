@@ -89,6 +89,24 @@ CORRELATION = {
     frozenset(("TE",)): (0.0, 0.09),
 }
 
+# Kickers rise and fall with their own defence and against the other one.
+CORRELATION.update({
+    frozenset(("K", "DST")): (0.23, -0.33), frozenset(("QB", "K")): (0.08, -0.03),
+    frozenset(("RB", "K")): (0.10, -0.05), frozenset(("WR", "K")): (0.06, 0.01),
+    frozenset(("TE", "K")): (0.07, -0.05), frozenset(("K",)): (0.0, -0.13),
+    frozenset(("DST",)): (0.0, -0.20),
+})
+# Weather, measured on 2014-26 outdoor games (research/exp_weather.py): change
+# in points beyond what the closing game total already implied. Running backs
+# and defences showed no reliable change.
+WINDY_MPH = 15
+RAIN_SHARE = {"QB": -0.14, "WR": -0.14, "TE": -0.13}
+WIND_SHARE = {"QB": -0.09, "WR": -0.06, "TE": -0.06}
+RAIN_KICKER, WIND_KICKER = -0.5, -0.7
+# Prop lines already include some of the forecast. How much can't be measured
+# without old prop lines, so half the change is applied. An assumption.
+PROPS_WEATHER_SHARE = 0.5
+
 
 # ---------------- SALARY FILE ----------------
 
@@ -346,8 +364,23 @@ def points_from_props(position, props):
     return points + 6 * touchdowns
 
 
-def project_players(players, events):
+def weather_adjusted(points, position, source, weather):
+    """Lower a projection for rain or strong wind."""
+    if not weather or points <= 0:
+        return points
+    rain, windy = bool(weather.get("rain")), (weather.get("wind") or 0) >= WINDY_MPH
+    if position == "K":
+        return max(points + RAIN_KICKER * rain + WIND_KICKER * windy, 0.0)
+    share = RAIN_SHARE.get(position, 0) * rain + WIND_SHARE.get(position, 0) * windy
+    if source == "Props":
+        share *= PROPS_WEATHER_SHARE
+    return points * (1 + share)
+
+
+def project_players(players, events, weather=None):
     """Add projection, source and sd to every player (new list).
+
+    ``weather`` maps a game ("AWAY@HOME") to {"rain": bool, "wind": mph}.
 
     Sources: "Props", "Game line" (DST, K), "Season average", and "No props":
     the player's game was scanned but no book posted a line for him, which
@@ -382,7 +415,8 @@ def project_players(players, events):
                 points, source = 0.0, "No props"
         if points is None:
             points, source = player["average"], "Season average"
-        points = max(points, 0.0)
+        points = weather_adjusted(max(points, 0.0), position, source,
+                                  (weather or {}).get(game))
         a, b = SD_FIT.get(position, (4.0, 0.3))
         result.append({**player, "projection": round(points, 2), "source": source,
                        "sd": round(a + b * points, 2) if points else 0.0})

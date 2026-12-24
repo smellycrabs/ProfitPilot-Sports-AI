@@ -70,6 +70,13 @@ The DraftKings Lineups tab builds NFL Classic and Showdown lineups:
    projection; **Tournament** stacks the QB with receivers and ranks by upside.
 4. Download a CSV for DraftKings' lineup upload page.
 
+The tab also fetches the kickoff forecast for each outdoor game (Open-Meteo, free
+for non-commercial use) and you can correct it. Rain, or sustained wind of
+15+ mph, lowers quarterbacks, receivers, tight ends and kickers by amounts
+measured on 2014-26 games (`research/exp_weather.py`). Prop-based projections get
+half the change, because prop lines already include some of the forecast; that
+half is an assumption.
+
 A player whose game was scanned but who has no posted line is projected at zero,
 because he is usually out or barely playing. Calibration numbers come from
 2023-25 nflverse stats (`research/exp_dfs.py`). The margin removed from
