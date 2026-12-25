@@ -38,6 +38,9 @@ jobs:
           git fetch --depth 1 origin model-data
           git worktree add output FETCH_HEAD
       - run: python -m model.run output
+        env:
+          # Optional. Without this secret, prices aren't saved.
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
       - name: Save output
         run: |
           cd output

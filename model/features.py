@@ -10,6 +10,10 @@ FORM = ["tgt", "rec", "ry", "car", "ruy", "tgt_share", "car_share", "air_share",
         "offense_pct", "rz_tgt", "ez_tgt", "gl_car", "td", "att", "cmp", "py", "dk"]
 TEAM = ["plays", "dropbacks", "targets", "carries", "pass_rate_oe", "pass_epa", "depth",
         "run_epa", "run_success", "sacks"]
+SEASON = ["tgt", "rec", "ry", "car", "ruy", "tgt_share", "car_share", "offense_pct",
+          "py", "att", "dk"]
+ROLE = ["rest", "tgt_trend", "car_trend", "snap_trend", "tgt_share_now", "car_share_now",
+        "depth_rank", "lead_gap"]
 DEFENCE = ["carries", "pass_yards", "run_yards"]
 VERSUS = {"rec": 6, "ry": 60, "ruy": 50, "dk": 12, "td": 1}
 
@@ -19,7 +23,8 @@ CORE = ([f"{c}_{h}" for c in FORM for h in (2, 8)]
            "implied", "total_line", "favoured_by", "home"]
         + [f"o_{c}" for c in TEAM]
         + ["share_of_targets", "share_of_carries", "open_targets", "open_carries",
-           "qb_yards_per_attempt", "qb_completion_rate", "qb_epa_now", "qb_games"])
+           "qb_yards_per_attempt", "qb_completion_rate", "qb_epa_now", "qb_games"]
+        + [f"{c}_season" for c in SEASON] + ["season_games"] + ROLE)
 
 
 def _recent(frame, key, column, halflife):
@@ -64,6 +69,13 @@ def build(players, teams, missing, man_rates=None):
     # Passing rates mean nothing for anyone but quarterbacks.
     d.loc[d.pos != "QB", ["yards_per_attempt", "completion_rate", "qb_epa_form"]] = 0.0
 
+    # This season on its own: longer averages reach back into last year.
+    this_season = d.groupby(["pid", "season"])
+    d["season_games"] = this_season.cumcount()
+    for column in SEASON:
+        d[f"{column}_season"] = this_season[column].transform(
+            lambda s: s.expanding().mean().shift())
+
     # Team form. Blank rows are added so an upcoming game gets a value too.
     slots = d[["game_id", "gameday", "team", "opp"]].drop_duplicates(["game_id", "team"])
     t = slots.merge(teams.drop(columns=["gameday", "season", "opp"]),
@@ -88,6 +100,17 @@ def build(players, teams, missing, man_rates=None):
         claimed = group[f"{share}_8"].transform("sum")
         d[total] = d[f"{share}_8"] / claimed.clip(lower=.4)
         d[left] = 1 - claimed
+    # His role right now, against team-mates who will also play.
+    dates = pd.to_datetime(d.gameday)
+    d["rest"] = (dates - dates.groupby(d.pid).shift()).dt.days.clip(0, 60)
+    for name, column in (("tgt_trend", "tgt_share"), ("car_trend", "car_share"),
+                         ("snap_trend", "offense_pct")):
+        d[name] = d[f"{column}_2"] - d[f"{column}_8"]
+    for name, column in (("tgt_share_now", "tgt_share_2"), ("car_share_now", "car_share_2")):
+        d[name] = d[column] / group[column].transform("sum").clip(lower=.4)
+    unit = d.groupby(["game_id", "team", "pos"])
+    d["depth_rank"] = unit.offense_pct_2.rank(ascending=False, method="first")
+    d["lead_gap"] = unit.car_share_2.transform("max") - d.car_share_2
     passers = d[d.pos == "QB"].assign(order=lambda x: x.att.fillna(1e6))
     passers = passers.sort_values("order", ascending=False).drop_duplicates(["game_id", "team"])
     passers = passers[["game_id", "team", "yards_per_attempt", "completion_rate",

@@ -9,6 +9,7 @@ using only earlier seasons.
 | Input | Finding |
 |---|---|
 | Role (targets, carries, snaps) | By far the largest part. |
+| His season so far, and his role right now (last couple of games against his usual share, place on the depth chart, days of rest) | Raised carries R² from .467 to .481, rushing yards from .322 to .332, passing yards from .119 to .144 and catches from .314 to .320. Better in all four seasons for catches, receiving yards and carries; rushing and passing yards got slightly worse in 2026. |
 | Who is out, and who the quarterback is | Second. Raised carries R² from .39 to .43 and catches from .306 to .318. |
 | Point spread and total | Small help for everyone, most for rushing and passing yards. |
 | What the defense gives up to that position, adjusted for who it has faced | Same direction in all five seasons, 2021-25. The softest tenth of matchups produced 8% more catches and 10% more rushing yards than predicted. The toughest tenth produced 4% fewer catches and 11% fewer rushing yards. |
@@ -22,6 +23,9 @@ using only earlier seasons.
 - Single-high or two-high safety shells: no effect.
 - Blitz rate, pressure rate, defenders in the box: no effect once role and
   opponent are known.
+- Extra weight on the very last game, or on recent seasons: no gain.
+- A separate correction for stars, whose biggest games run about 5% above the
+  prediction: no gain on seasons it wasn't fitted on.
 - What a defense allows in touchdowns: made predictions worse in every season,
   so the touchdown model ignores the opponent.
 
@@ -34,25 +38,49 @@ matchup is mostly noise.
 
 | | Average miss | Using his 8-game average |
 |---|---|---|
-| Catches | 1.58 | 1.67 |
-| Receiving yards | 21.9 | 22.9 |
-| Carries | 3.90 | 4.46 |
-| Rushing yards | 23.7 | 25.6 |
-| Passing yards | 56.6 | 61.4 |
+| Catches | 1.57 | 1.67 |
+| Receiving yards | 21.7 | 22.9 |
+| Carries | 3.83 | 4.46 |
+| Rushing yards | 23.4 | 25.6 |
+| Passing yards | 56.0 | 61.4 |
 
-The stated chances are reliable. Over 141,000 checks in 2024-26:
+The stated chances are reliable overall. Over 141,000 checks in 2024-26:
 
 | It said | It happened |
 |---|---|
 | 55% | 55% |
 | 65% | 65% |
-| 77% | 78% |
+| 78% | 79% |
 | 83% | 83% |
 | 93% | 93% |
 
+Two markets lean one way. Passing yards run 2 to 4 points too high (65% happened
+62% of the time), because league-wide passing swings from year to year. Carries run
+2 to 6 points too low.
+
+## Prices
+
+The Best Bets tab does not trust the model alone. It averages the other sportsbooks'
+no-vig chances, moved to the same line, and goes a quarter of the way toward the
+model (in log-odds, never more than a quarter of 1.0). That quarter is a cautious
+guess: no free archive of old player lines was found to fit it on. With the
+`ODDS_API_KEY` secret set, each game's last prices are saved and graded, and after
+1,000 graded lines the measured weight replaces the guess.
+
+## Legs from the same game
+
+`research/exp_links.py` measures how two players' results move together after
+allowing for how good each one is. The largest links: a quarterback's passing yards
+with his receiver's yards (.34), his tight end's yards (.29) and his receiver's
+touchdown (.18). Opposing running backs pull against each other (-.13).
+
+Fitted on 2021-24 and tested on pairs from 2025-26, the links beat multiplying the
+two chances (log loss .5845 against .5865). For a quarterback and his receiver both
+going over, multiplying said 31%, the links said 36%, and it happened 34% of the time.
+
 ## Limits
 
-- Not compared with sportsbook lines, which already use most of this. A likely
+- Not yet tested against sportsbook lines, which already use most of this. A likely
   result is not automatically a good bet: compare the price with the "fair odds".
 - The tests know who was active. A live prediction relies on injury reports.
 - Coverage for a season is published after it ends. `model/man_rates.json` can
