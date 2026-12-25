@@ -117,6 +117,20 @@ def walk_forward(frame, market, first=2021):
     return out
 
 
+def past_results(tested, market):
+    """Past predictions and results, for ``chance``.
+
+    League-wide yardage drifts: passers beat the model by 7% in 2022 and fell 5%
+    short in 2025. Each season's yards are scaled to its own level, so an
+    unusual year doesn't tilt every future chance.
+    """
+    results = tested[market]
+    if market in ("ry", "ruy", "py"):
+        by = tested.groupby("season")
+        results = results * by["mean"].transform("sum") / by[market].transform("sum")
+    return tested["mean"].values, results.values
+
+
 def chance(history_mean, history_result, mean, least, neighbours=700):
     """How often similar past predictions reached ``least``."""
     distance = np.abs(np.log(history_mean + .05) - np.log(mean + .05))

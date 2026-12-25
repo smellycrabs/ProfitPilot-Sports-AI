@@ -101,6 +101,13 @@ def _track_record(output):
         st.dataframe(pd.DataFrame([{
             "It said": f'{row["said"]:.0%}', "It happened": f'{row["hit"]:.0%}', "Checks": row["n"],
         } for row in results["chances"]]), hide_index=True, use_container_width=True)
+    priced = results.get("prices", {})
+    if priced.get("picks"):
+        st.markdown(f'**Best-priced picks:** {priced["won"]} of {priced["picks"]} won '
+                    f'({priced["expected"]:.0f} expected), {priced["profit"]:+.1f} units at $1 a bet')
+    if priced.get("lines"):
+        better = "the model" if priced["error"]["model"] < priced["error"]["books"] else "the sportsbooks"
+        st.caption(f'Across {priced["lines"]:,} lines, {better} came closer to what happened.')
     if results.get("positions"):
         st.caption("DraftKings points by position (players projected for 5 or more)")
         st.dataframe(pd.DataFrame([{

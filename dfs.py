@@ -111,6 +111,11 @@ PROPS_WEATHER_SHARE = 0.5
 
 # ---------------- SALARY FILE ----------------
 
+def td_chance(odds):
+    """Chance behind a one-sided anytime-touchdown price."""
+    return TD_MARGIN_FACTOR / decimal_odds(odds)
+
+
 def team_code(value):
     value = (value or "").strip().upper()
     return TEAM_ALIASES.get(value, value)
@@ -296,7 +301,7 @@ def event_props(event):
                 if str(outcome.get("name", "")).lower() != "yes" or not player:
                     continue
                 try:
-                    chance = TD_MARGIN_FACTOR / decimal_odds(outcome["price"])
+                    chance = td_chance(outcome["price"])
                 except (KeyError, TypeError, ValueError):
                     continue
                 props.setdefault(player, {}).setdefault(

@@ -82,6 +82,22 @@ because he is usually out or barely playing. Calibration numbers come from
 2023-25 nflverse stats (`research/exp_dfs.py`). The margin removed from
 anytime-TD prices (15%) is an assumption. Lineups have no track record yet.
 
+## Best Bets
+
+The Best Bets tab compares every sportsbook's player prices with what the other books
+agree on, nudged by the matchup model, and lists the ones that pay more than they
+should. It also builds parlays: pick a payout and it finds the likeliest combinations
+at one sportsbook that reach it. Legs from the same game are allowed for as described
+in [research/MATCHUPS.md](research/MATCHUPS.md). Loading prices costs 2 credits plus
+7 per game, shared with the lineup builder.
+
+To have the picks graded automatically, add a repository secret named `ODDS_API_KEY`
+(Settings, then Secrets and variables, then Actions). Without it nothing changes. Each
+game then costs 5 credits once, on the last run before kickoff, and it stops while 200
+credits are left. A full week is about 80 credits. The Odds API doesn't allow its data to
+be republished as a data product, so the public `model-data` branch gets our averaged
+chance for each line, and prices only for up to five picks a game.
+
 ## Matchup model
 
 The Matchups tab shows the chance of each player reaching a mark, and why. The

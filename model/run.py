@@ -15,12 +15,11 @@ import os
 import numpy as np
 import pandas as pd
 
-from model import data, features, predict
+from model import data, features, predict, prices
 
-LABELS = {"rec": "Receptions", "ry": "Receiving yards", "car": "Carries",
-          "ruy": "Rushing yards", "py": "Passing yards", "td": "Touchdowns"}
 UNITS = {"rec": "catches", "ry": "receiving yards", "ruy": "rushing yards",
          "car": "carries", "py": "passing yards", "dk": "fantasy points"}
+CURVES = {"ry": range(5, 176, 5), "ruy": range(5, 176, 5), "py": range(120, 381, 10)}
 BUCKETS = (.5, .6, .7, .8, .9, 1.01)
 
 
@@ -90,15 +89,21 @@ def reasons(row, market, effects):
 
 
 def role(row):
+    """Recent share of the work, and what it becomes with who's out."""
     lines = []
-    if row["pos"] in ("WR", "TE", "RB") and row["share_of_targets"] >= .05:
-        usual, now = row["tgt_share_8"], row["share_of_targets"]
-        text = f"Gets about {usual:.0%} of the team's targets"
-        lines.append(text + (f", {now:.0%} with who's out" if now - usual >= .015 else ""))
-    if row["pos"] == "RB" and row["share_of_carries"] >= .1:
-        usual, now = row["car_share_8"], row["share_of_carries"]
-        text = f"Gets about {usual:.0%} of the carries"
-        lines.append(text + (f", {now:.0%} with who's out" if now - usual >= .03 else ""))
+    for share, now, least, what in (("tgt_share", "tgt_share_now", .05, "the team's targets"),
+                                    ("car_share", "car_share_now", .10, "the carries")):
+        if row["pos"] == "QB" or (share == "car_share" and row["pos"] != "RB"):
+            continue
+        recent, usual, expected = row[f"{share}_2"], row[f"{share}_8"], row[now]
+        if expected < least:
+            continue
+        text = f"Lately gets about {recent:.0%} of {what}"
+        if abs(recent - usual) >= .05:
+            text += f" ({'up' if recent > usual else 'down'} from {usual:.0%})"
+        if expected - recent >= .03:
+            text += f", {expected:.0%} with who's out"
+        lines.append(text)
     return lines
 
 
@@ -141,7 +146,7 @@ def build(world):
     for market, spec in predict.MARKETS.items():
         tested = predict.walk_forward(table, market)
         coming, effects = predict.predict(table, market, tested)
-        means, results = tested["mean"].values, tested[market].values
+        means, results = predict.past_results(tested, market)
         for index, row in coming.iterrows():
             entry = players.setdefault(row.pid, {
                 "id": row.pid, "name": names.get(row.pid, row.pid), "pos": row.pos,
@@ -157,6 +162,10 @@ def build(world):
             entry["markets"][market] = {
                 "mean": round(float(row["mean"]), 2), "chance": chances,
                 "why": reasons(row, market, effects.loc[index])}
+            if market in CURVES:                     # for lines between the marks
+                entry["markets"][market]["curve"] = {str(point): round(
+                    predict.chance(means, results, row["mean"], point), 3)
+                    for point in CURVES[market] if point <= 3.2 * row["mean"] + 20}
         if market != "dk":
             checks.append(calibration(tested, market, world["season"]))
     skill = (world["rosters"].dropna(subset=["gsis_id"]).sort_values("week")
@@ -185,8 +194,9 @@ def build(world):
 def calibration(tested, market, season, sample=600):
     """Stated chance against what happened, this season, using earlier seasons only."""
     past, now = tested[tested.season < season], tested[tested.season == season]
+    means, results = predict.past_results(past, market)
     now = now.sample(min(len(now), sample), random_state=1)
-    rows = [(predict.chance(past["mean"].values, past[market].values, mean, step), result >= step)
+    rows = [(predict.chance(means, results, mean, step), result >= step)
             for mean, result in zip(now["mean"], now[market])
             for step in predict.MARKETS[market]["steps"]]
     return pd.DataFrame(rows, columns=["said", "hit"])
@@ -202,7 +212,24 @@ def bucketed(checks):
     return out
 
 
-def save_history(folder, latest):
+def slim(player):
+    """What grading needs, without the text and the detailed curves."""
+    markets = {m: {"mean": item["mean"], "chance": item["chance"]}
+               for m, item in player["markets"].items()}
+    return {k: v for k, v in player.items() if k != "role"} | {"markets": markets}
+
+
+def saved_prices(folder, latest):
+    """Games whose prices are already saved."""
+    found = set()
+    for week in {g["week"] for g in latest["games"]}:
+        path = os.path.join(folder, "history", f'{latest["season"]}_{week:02d}.json')
+        if os.path.exists(path):
+            found |= {k for k, game in read(path)["games"].items() if "prices" in game}
+    return found
+
+
+def save_history(folder, latest, market_prices=None):
     """Keep the newest prediction for each game, and freeze it at kickoff."""
     os.makedirs(os.path.join(folder, "history"), exist_ok=True)
     for week in sorted({g["week"] for g in latest["games"]}):
@@ -210,9 +237,13 @@ def save_history(folder, latest):
         saved = read(path) if os.path.exists(path) else {"games": {}}
         for game in latest["games"]:
             if game["week"] == week:             # next_games only lists unplayed games
-                saved["games"][game["id"]] = {
+                old = saved["games"].get(game["id"], {})
+                new = saved["games"][game["id"]] = {
                     "made": latest["made"],
-                    "players": [p for p in latest["players"] if p["game"] == game["id"]]}
+                    "players": [slim(p) for p in latest["players"] if p["game"] == game["id"]]}
+                price = (market_prices or {}).get(game["id"]) or old.get("prices")
+                if price:
+                    new["prices"] = price
         write(path, saved, separators=(",", ":"))
 
 
@@ -220,12 +251,20 @@ def grade(folder, history):
     """Score every saved prediction whose game has been played."""
     actual = history.set_index(["game_id", "pid"])
     finished = set(history.game_id)
-    points, picks, absent = [], [], 0
+    points, picks, absent, lines, bets = [], [], 0, [], []
     where = os.path.join(folder, "history")
     for name in sorted(os.listdir(where)) if os.path.isdir(where) else []:
         for game_id, saved in read(os.path.join(where, name))["games"].items():
             if game_id not in finished:
                 continue
+            priced = saved.get("prices", {"lines": [], "picks": []})
+            for group, target in ((priced["lines"], lines), (priced["picks"], bets)):
+                for item in group:              # a player who sat out is refunded
+                    if (game_id, item["id"]) in actual.index:
+                        hit = bool(actual.loc[(game_id, item["id"]), item["market"]]
+                                   > (item["line"] or 0))
+                        target.append((item["market"], item["books"], item["model"], hit)
+                                      if target is lines else (item["odds"], item["chance"], hit))
             for player in saved["players"]:
                 key = (game_id, player["id"])
                 if key not in actual.index:
@@ -257,6 +296,8 @@ def grade(folder, history):
         out["biggest_misses"] = (last.sort_values("miss", key=abs, ascending=False).head(15)
                                  [["name", "pos", "team", "said", "got"]].to_dict("records"))
         out["chances"] = bucketed(pd.DataFrame(picks, columns=["said", "hit"]))
+    if lines or bets:
+        out["prices"] = prices.grade(lines, bets)
     write(os.path.join(folder, "results.json"), out, indent=1)
     return out
 
@@ -274,7 +315,15 @@ def main():
         return
     latest = build(world)
     write(os.path.join(options.folder, "latest.json"), latest, separators=(",", ":"))
-    save_history(options.folder, latest)
+    market_prices = {}
+    if os.environ.get("ODDS_API_KEY"):
+        try:
+            market_prices = prices.collect(latest, world["now"],
+                                           saved_prices(options.folder, latest))
+        except Exception as error:                   # predictions don't depend on prices
+            print("Prices not saved:", error if isinstance(error, RuntimeError)
+                  else type(error).__name__)
+    save_history(options.folder, latest, market_prices)
     print(f'{len(latest["players"])} players in {len(latest["games"])} games')
 
 
