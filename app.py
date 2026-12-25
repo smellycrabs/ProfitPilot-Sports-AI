@@ -8,6 +8,7 @@ import requests
 import streamlit as st
 import json
 import dfs_tab
+import matchups_tab
 from betting import (
     GAME_LINE_MARKETS,
     GAME_PROP_MARKETS,
@@ -611,9 +612,10 @@ d.metric(
 
 # ---------------- NAVIGATION ----------------
 
-games_tab, picks_tab, draft_tab, props_tab, analyzer_tab, parlay_tab, tracker_tab = st.tabs([
+games_tab, picks_tab, matchup_tab, draft_tab, props_tab, analyzer_tab, parlay_tab, tracker_tab = st.tabs([
     "🏟️ Games & Odds",
     "🏈 NFL Picks",
+    "🔬 Matchups",
     "🧢 DraftKings Lineups",
     "🎯 Player Props",
     "📊 Bet Analyzer",
@@ -1331,6 +1333,14 @@ with picks_tab:
                         "Parlay saved to the paper tracker."
                     )
                     st.rerun()
+
+
+# =====================================================
+# MATCHUPS
+# =====================================================
+
+with matchup_tab:
+    matchups_tab.render()
 
 
 # =====================================================

@@ -82,6 +82,21 @@ because he is usually out or barely playing. Calibration numbers come from
 2023-25 nflverse stats (`research/exp_dfs.py`). The margin removed from
 anytime-TD prices (15%) is an assumption. Lineups have no track record yet.
 
+## Matchup model
+
+The Matchups tab shows the chance of each player reaching a mark, and why. The
+model is in `model/`; what it uses and how it was tested is in
+[research/MATCHUPS.md](research/MATCHUPS.md).
+
+It runs on GitHub three times a day during the season
+(`.github/workflows/model.yml`) and saves to the `model-data` branch, so main
+doesn't change and the app doesn't restart. Each run also grades saved
+predictions whose games have finished. To run it by hand, open the Actions tab,
+choose **Matchup model**, then **Run workflow**. To stop it, disable the workflow there.
+
+The lineup builder uses these projections for players without loaded props, and
+starts anyone out, on injured reserve or on the practice squad at zero.
+
 ## Run locally
 
 Requires Python 3.10 or newer and an API key from

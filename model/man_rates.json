@@ -1,0 +1,5 @@
+{
+  "season": 2026,
+  "note": "Share of plays in man coverage, from Sharp Football Analysis (page dated 2026-12-15). Play-by-play coverage for a season is only released after it ends, so teams missing here use their latest charted rate.",
+  "rates": {"CHI": 0.235, "GB": 0.150, "DEN": 0.241, "BUF": 0.198, "SEA": 0.090, "LA": 0.231}
+}

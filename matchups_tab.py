@@ -1,0 +1,165 @@
+"""Streamlit tab for the matchup model (the model itself lives in model/).
+
+The model runs on GitHub (.github/workflows/model.yml) and saves its output to
+the repository's model-data branch. This tab only reads it.
+"""
+
+import pandas as pd
+import requests
+import streamlit as st
+
+SOURCE = "https://raw.githubusercontent.com/smellycrabs/ProfitPilot-Sports-AI/model-data"
+MARKETS = {"rec": "catches", "ry": "receiving yards", "ruy": "rushing yards",
+           "car": "carries", "py": "passing yards", "td": "touchdown"}
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def _read(name):
+    response = requests.get(f"{SOURCE}/{name}", timeout=20)
+    response.raise_for_status()
+    return response.json()
+
+
+def latest():
+    """The newest predictions, or None when they can't be loaded."""
+    try:
+        return _read("latest.json")
+    except Exception:
+        return None
+
+
+def fair_odds(chance):
+    """American odds at which a bet with this chance breaks even."""
+    chance = min(max(chance, .01), .99)
+    if chance >= .5:
+        return f"{-100 * chance / (1 - chance):.0f}"
+    return f"+{100 * (1 - chance) / chance:.0f}"
+
+
+def _target(market, step):
+    return "Scores a touchdown" if market == "td" else f"{step}+ {MARKETS[market]}"
+
+
+def likely(players, least, markets):
+    """The highest mark each player reaches with at least this chance."""
+    rows = []
+    for player in players:
+        for market, item in player["markets"].items():
+            if market not in markets:
+                continue
+            marks = [(float(step), step, chance) for step, chance in item["chance"].items()
+                     if chance >= least and not (market == "td" and step != "1")]
+            if not marks:
+                continue
+            _, step, chance = max(marks)
+            rows.append({"Player": player["name"], "Team": player["team"],
+                         "Result": _target(market, step), "Chance": round(chance * 100),
+                         "Fair odds": fair_odds(chance), "Expected": round(item["mean"], 1)})
+    return pd.DataFrame(rows)
+
+
+def _player(player):
+    st.markdown(f'**{player["name"]}** · {player["pos"]}, {player["team"]} vs {player["opp"]}'
+                + (f' · {player["status"]}' if player["status"] else ""))
+    if "dk" in player:
+        st.caption(f'{player["dk"]["mean"]:.1f} DraftKings points expected')
+    for line in player["role"]:
+        st.markdown(f"- {line}")
+    for market, item in player["markets"].items():
+        if market == "td":
+            chance = item["chance"]["1"]
+            st.markdown(f"**Touchdown:** {chance:.0%} (fair odds {fair_odds(chance)})")
+            continue
+        st.markdown(f'**{MARKETS[market].capitalize()}:** {item["mean"]:.1f} expected')
+        for line in item["why"]:
+            st.markdown(f"- {line}")
+        shown = [(step, chance) for step, chance in item["chance"].items() if .08 <= chance <= .97]
+        if shown:
+            st.dataframe(pd.DataFrame(
+                [{"Mark": f"{step}+", "Chance": round(chance * 100), "Fair odds": fair_odds(chance)}
+                 for step, chance in shown]), hide_index=True, use_container_width=True,
+                column_config={"Chance": st.column_config.NumberColumn(format="%d%%")})
+
+
+def _track_record(output):
+    st.markdown("##### How the model is doing")
+    tested = output.get("backtest", [])
+    if tested:
+        st.caption("Tested on this season's games using only earlier seasons to set the chances:")
+        st.dataframe(pd.DataFrame([{
+            "It said": f'{row["said"]:.0%}', "It happened": f'{row["hit"]:.0%}', "Checks": row["n"],
+        } for row in tested]), hide_index=True, use_container_width=True)
+    try:
+        results = _read("results.json")
+    except Exception:
+        results = {}
+    if not results.get("graded_games"):
+        st.info("Saved predictions are graded after each game. None have finished yet.")
+        return
+    st.markdown(f'**Saved predictions graded: {results["graded_games"]} games**')
+    if results.get("chances"):
+        st.dataframe(pd.DataFrame([{
+            "It said": f'{row["said"]:.0%}', "It happened": f'{row["hit"]:.0%}', "Checks": row["n"],
+        } for row in results["chances"]]), hide_index=True, use_container_width=True)
+    if results.get("positions"):
+        st.caption("DraftKings points by position (players projected for 5 or more)")
+        st.dataframe(pd.DataFrame([{
+            "Position": row["pos"], "Players": row["n"], "Projected": row["said"],
+            "Actual": row["got"], "Typical miss": row["typical_miss"],
+        } for row in results["positions"]]), hide_index=True, use_container_width=True)
+    if results.get("biggest_misses"):
+        st.caption("Biggest recent misses")
+        st.dataframe(pd.DataFrame([{
+            "Player": row["name"], "Team": row["team"], "Projected": row["said"], "Actual": row["got"],
+        } for row in results["biggest_misses"]]), hide_index=True, use_container_width=True)
+    if results.get("players"):
+        st.caption("Players it keeps getting wrong (3 or more graded games)")
+        st.dataframe(pd.DataFrame([{
+            "Player": row["name"], "Games": row["n"], "Projected": row["said"], "Actual": row["got"],
+        } for row in results["players"]]), hide_index=True, use_container_width=True)
+
+
+def render():
+    st.subheader("NFL matchup model")
+    output = latest()
+    if not output:
+        st.info("No predictions are available yet. They appear after the model's first run on GitHub.")
+        return
+    st.caption(
+        f'Updated {output["made"]} ET. Built from play-by-play since 2018: each player\'s role, '
+        "who is out, what the defense gives up to his position, coverage, and weather."
+    )
+    games = output["games"]
+    choice = st.selectbox("Game", range(len(games)), key="matchup_game", format_func=lambda i: (
+        f'{games[i]["away"]} at {games[i]["home"]} · {games[i]["kickoff"][5:]} ET'))
+    game = games[choice]
+    players = [p for p in output["players"] if p["game"] == game["id"]]
+
+    st.markdown("##### Most likely results")
+    least = st.slider("Smallest chance to show", 55, 95, 75, 5, format="%d%%", key="matchup_least")
+    names = {v.capitalize(): k for k, v in MARKETS.items()}
+    chosen = st.multiselect("Stats", list(names), default=[
+        "Catches", "Receiving yards", "Rushing yards", "Passing yards"], key="matchup_stats")
+    table = likely(players, least / 100, {names[c] for c in chosen})
+    if table.empty:
+        st.info("Nothing in this game reaches that chance.")
+    else:
+        st.dataframe(table, hide_index=True, use_container_width=True, column_config={
+            "Chance": st.column_config.NumberColumn(format="%d%%")})
+    st.caption(
+        "'Fair odds' is the break-even price. A sportsbook's price has to be better than "
+        "that to be worth it, and for likely results it often isn't."
+    )
+
+    st.markdown("##### Why")
+    if players:
+        picked = st.selectbox("Player", range(len(players)), key=f'matchup_player_{game["id"]}',
+                              format_func=lambda i: f'{players[i]["name"]} ({players[i]["team"]})')
+        _player(players[picked])
+    out = [p for p in output["unavailable"] if p["team"] in (game["away"], game["home"])]
+    if out:
+        with st.expander(f"Not expected to play ({len(out)})"):
+            st.dataframe(pd.DataFrame([{"Player": p["name"], "Team": p["team"], "Why": p["why"]}
+                                       for p in out]), hide_index=True, use_container_width=True)
+            st.caption("A practice-squad player can still be called up, so check on game day.")
+    _track_record(output)

@@ -28,6 +28,7 @@ CLASSIC_SLOTS = ("QB", "RB", "RB", "WR", "WR", "WR", "TE", "FLEX", "DST")
 SHOWDOWN_SLOTS = ("CPT", "FLEX", "FLEX", "FLEX", "FLEX", "FLEX")
 CLASSIC_COUNTS = {"QB": (1, 1), "RB": (2, 3), "WR": (3, 4), "TE": (1, 2), "DST": (1, 1)}
 MAX_FROM_TEAM = 8
+CHEAP_CAPTAIN = 0.75
 
 # Everything DraftKings scores that books post. One credit per market per game.
 DFS_PROP_MARKETS = (
@@ -374,19 +375,35 @@ def weather_adjusted(points, position, source, weather):
     share = RAIN_SHARE.get(position, 0) * rain + WIND_SHARE.get(position, 0) * windy
     if source == "Props":
         share *= PROPS_WEATHER_SHARE
+    elif source == "Matchup model":              # it already includes the weather
+        share = 0
     return points * (1 + share)
 
 
-def project_players(players, events, weather=None):
+def model_players(latest):
+    """Lookup tables from the matchup model's latest.json."""
+    if not latest:
+        return {}, {}
+    projected = {(normalize_name(p["name"]), team_code(p["team"])): p["dk"]
+                 for p in latest.get("players", []) if "dk" in p}
+    out = {(normalize_name(p["name"]), team_code(p["team"])): p["why"]
+           for p in latest.get("unavailable", [])}
+    return projected, out
+
+
+def project_players(players, events, weather=None, latest=None):
     """Add projection, source and sd to every player (new list).
 
     ``weather`` maps a game ("AWAY@HOME") to {"rain": bool, "wind": mph}.
+    ``latest`` is the matchup model's output. It fills in for players without
+    props, and anyone it lists as unavailable is projected at zero.
 
     Sources: "Props", "Game line" (DST, K), "Season average", and "No props":
     the player's game was scanned but no book posted a line for him, which
     usually means he is out or barely plays, so he is projected at zero.
     """
     implied, props, posted = {}, {}, {}
+    modelled, ruled_out = model_players(latest)
     for event in events:
         game = event_game(event)
         implied[game] = game_lines(event)
@@ -413,13 +430,20 @@ def project_players(players, events, weather=None):
                 source = "Props"
             elif posted.get(game, set()) >= CORE_MARKETS.get(position, RUSH_REC):
                 points, source = 0.0, "No props"
+        who = (normalize_name(player["name"]), player["team"])
+        spread = None
+        if position not in ("DST", "K") and who in ruled_out:
+            points, source = 0.0, ruled_out[who]
+        elif points is None and who in modelled:
+            points, source = modelled[who]["mean"], "Matchup model"
+            spread = modelled[who]["sd"]
         if points is None:
             points, source = player["average"], "Season average"
         points = weather_adjusted(max(points, 0.0), position, source,
                                   (weather or {}).get(game))
         a, b = SD_FIT.get(position, (4.0, 0.3))
         result.append({**player, "projection": round(points, 2), "source": source,
-                       "sd": round(a + b * points, 2) if points else 0.0})
+                       "sd": (spread or round(a + b * points, 2)) if points else 0.0})
     return result
 
 
@@ -452,13 +476,16 @@ def _slot_classic(chosen):
 
 def optimize(players, mode="classic", count=1, stack=0, bring_back=0,
              randomness=0.0, max_exposure=1.0, min_unique=1, locks=(),
-             excludes=(), avoid_own_dst=True, rank_by="projection", seed=7):
+             excludes=(), avoid_own_dst=True, rank_by="projection", seed=7,
+             cheap_captain=False):
     """Best lineups under DraftKings rules, as a list of dicts.
 
     ``stack`` = WR/TE from the QB's team, ``bring_back`` = RB/WR/TE from the
     QB's opponent (Classic only). ``randomness`` (0-1) shakes projections by
     that share of each player's sd between lineups. ``rank_by`` is
-    "projection" or "ceiling". Fewer than ``count`` lineups come back when the
+    "projection" or "ceiling". ``cheap_captain`` makes sure a Showdown set of
+    two or more includes a lineup whose captain costs at most CHEAP_CAPTAIN of
+    the first lineup's captain. Fewer than ``count`` lineups come back when the
     settings leave no more; none when they are impossible.
     """
     locks, excludes = set(locks), set(excludes)
@@ -526,7 +553,7 @@ def optimize(players, mode="classic", count=1, stack=0, bring_back=0,
     multipliers = np.array([m for _, m in entries])
     chosen_rows = []
 
-    def build(usage, most):
+    def build(usage, most, captain_most=None):
         """Solve for one more lineup that no player's exposure limit blocks."""
         objective = base
         if randomness:
@@ -534,6 +561,8 @@ def optimize(players, mode="classic", count=1, stack=0, bring_back=0,
             objective = base + randomness * sds * multipliers * np.array(
                 [noise[k] for k in keys])
         upper = np.array([float(k in locks or usage.get(k, 0) < most) for k in keys])
+        if captain_most is not None:
+            upper *= [m == 1 or p["cpt_salary"] <= captain_most for p, m in entries]
         solution = milp(
             -objective, integrality=np.ones(total), bounds=Bounds(0, upper),
             constraints=LinearConstraint(
@@ -586,7 +615,20 @@ def optimize(players, mode="classic", count=1, stack=0, bring_back=0,
             break
         final.append(lineup)
         count_use(final_used, lineup)
-    return sorted(final, key=lambda lineup: -lineup[rank_by])
+    final.sort(key=lambda lineup: -lineup[rank_by])
+    if cheap_captain and mode == "showdown" and len(final) >= 2:
+        def captain_cost(lineup):
+            return lineup["slots"][0][1]["cpt_salary"]
+
+        most = CHEAP_CAPTAIN * captain_cost(final[0])
+        if min(captain_cost(lineup) for lineup in final) > most:
+            others = {}
+            for lineup in final[:-1]:
+                count_use(others, lineup)
+            swap = build(others, limit, most)
+            if swap:
+                final[-1] = swap                 # it takes the weakest one's place
+    return final
 
 
 def upload_csv(lineups):
