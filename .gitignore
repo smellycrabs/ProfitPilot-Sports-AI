@@ -3,3 +3,6 @@ __pycache__/
 *.py[cod]
 .streamlit/secrets.toml
 profitpilot_sports.db
+
+.model-cache/
+output/

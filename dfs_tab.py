@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 import dfs
+import matchups_tab
 import weather
 from betting import has_started, merge_event_markets
 
@@ -142,22 +143,23 @@ def render(api_key, api_get, bookmakers, scan):
         st.info("Add your Odds API key in the sidebar to project players from live props.")
     if missing:
         st.warning(
-            f"No props loaded for {', '.join(missing)}. Players there use their "
-            "season average, which ignores injuries and matchups. Check who is "
-            "inactive before you enter."
+            f"No props loaded for {', '.join(missing)}. Players there use the matchup "
+            "model where it covers them, and their season average where it doesn't. "
+            "Check who is inactive before you enter."
         )
 
     conditions = _weather_inputs(players, games)
     events = merge_event_markets(list(scan["props"].values()) + scan["lines"])
     projected = dfs.project_players(
         players, [e for e in events if dfs.event_game(e) in games and not has_started(e)],
-        conditions)
+        conditions, matchups_tab.latest())
     projected.sort(key=lambda p: -p["projection"])
 
     st.markdown("##### 3 · Adjust players")
     st.caption(
         "Change a projection, lock a player in, or leave him out. 'No props' means "
-        "no book posted a line, so he is probably out or barely plays."
+        "no book posted a line, so he is probably out or barely plays. Players listed "
+        "as out, on injured reserve or on the practice squad start at zero."
     )
     edited = st.data_editor(
         pd.DataFrame([{
@@ -204,6 +206,13 @@ def render(api_key, api_get, bookmakers, scan):
                              60 if tournament and mode == "classic" else 100, 10,
                              format="%d%%", key=f"dfs_exposure_{mode}_{tournament}") / 100
 
+    cheap = False
+    if tournament and mode == "showdown" and count > 1:
+        cheap = st.checkbox(
+            "Include a lineup with a cheaper captain", value=True, key="dfs_cheap",
+            help="At least one lineup's captain costs 25% less than the first lineup's. "
+                 "It adds variety; past games show no captain type scores more.")
+
     if st.button("Build lineups", type="primary", key="dfs_build"):
         with st.spinner("Building..."):
             st.session_state["dfs_lineups"] = dfs.optimize(
@@ -211,7 +220,7 @@ def render(api_key, api_get, bookmakers, scan):
                 randomness=0.35 if tournament else 0.0, max_exposure=exposure,
                 min_unique=2 if tournament else 1,
                 locks=edited.index[edited["Lock"]], excludes=edited.index[edited["Out"]],
-                rank_by="ceiling" if tournament else "projection")
+                rank_by="ceiling" if tournament else "projection", cheap_captain=cheap)
             st.session_state["dfs_slate"] = (upload.name, len(players), games)
             st.session_state["dfs_wanted"] = count
 
