@@ -1,8 +1,174 @@
 {
- "graded_games": 0,
- "did_not_play": 0,
- "positions": [],
+ "graded_games": 3,
+ "did_not_play": 8,
+ "positions": [
+  {
+   "pos": "QB",
+   "n": 6,
+   "said": 18.4,
+   "got": 15.0,
+   "typical_miss": 4.8
+  },
+  {
+   "pos": "RB",
+   "n": 9,
+   "said": 13.0,
+   "got": 12.7,
+   "typical_miss": 4.0
+  },
+  {
+   "pos": "TE",
+   "n": 6,
+   "said": 7.1,
+   "got": 7.5,
+   "typical_miss": 3.5
+  },
+  {
+   "pos": "WR",
+   "n": 16,
+   "said": 10.5,
+   "got": 12.8,
+   "typical_miss": 6.7
+  }
+ ],
  "players": [],
- "chances": [],
- "biggest_misses": []
+ "chances": [
+  {
+   "from": 0.5,
+   "said": 0.549,
+   "hit": 0.516,
+   "n": 64
+  },
+  {
+   "from": 0.6,
+   "said": 0.653,
+   "hit": 0.742,
+   "n": 62
+  },
+  {
+   "from": 0.7,
+   "said": 0.75,
+   "hit": 0.845,
+   "n": 58
+  },
+  {
+   "from": 0.8,
+   "said": 0.849,
+   "hit": 0.934,
+   "n": 76
+  },
+  {
+   "from": 0.9,
+   "said": 0.946,
+   "hit": 0.988,
+   "n": 81
+  }
+ ],
+ "biggest_misses": [
+  {
+   "name": "Pat Bryant",
+   "pos": "WR",
+   "team": "DEN",
+   "said": 10.6,
+   "got": 31.1
+  },
+  {
+   "name": "Savion Williams",
+   "pos": "WR",
+   "team": "GB",
+   "said": 7.2,
+   "got": 25.5
+  },
+  {
+   "name": "Khalil Shakir",
+   "pos": "WR",
+   "team": "BUF",
+   "said": 12.5,
+   "got": 26.3
+  },
+  {
+   "name": "Caleb Williams",
+   "pos": "QB",
+   "team": "CHI",
+   "said": 19.0,
+   "got": 8.4
+  },
+  {
+   "name": "Jaxon Smith-Njigba",
+   "pos": "WR",
+   "team": "SEA",
+   "said": 19.9,
+   "got": 30.2
+  },
+  {
+   "name": "D'Andre Swift",
+   "pos": "RB",
+   "team": "CHI",
+   "said": 12.2,
+   "got": 22.0
+  },
+  {
+   "name": "Dalton Kincaid",
+   "pos": "TE",
+   "team": "BUF",
+   "said": 8.6,
+   "got": 18.1
+  },
+  {
+   "name": "Matthew Stafford",
+   "pos": "QB",
+   "team": "LA",
+   "said": 14.0,
+   "got": 5.6
+  },
+  {
+   "name": "Jonah Coleman",
+   "pos": "RB",
+   "team": "DEN",
+   "said": 15.1,
+   "got": 8.2
+  },
+  {
+   "name": "Luther Burden III",
+   "pos": "WR",
+   "team": "CHI",
+   "said": 11.8,
+   "got": 5.2
+  },
+  {
+   "name": "Josh Jacobs",
+   "pos": "RB",
+   "team": "GB",
+   "said": 12.1,
+   "got": 5.6
+  },
+  {
+   "name": "Jonnu Smith",
+   "pos": "TE",
+   "team": "GB",
+   "said": 2.8,
+   "got": 8.5
+  },
+  {
+   "name": "James Cook",
+   "pos": "RB",
+   "team": "BUF",
+   "said": 18.8,
+   "got": 13.6
+  },
+  {
+   "name": "Evan Engram",
+   "pos": "TE",
+   "team": "DEN",
+   "said": 5.1,
+   "got": 0.0
+  },
+  {
+   "name": "Keon Coleman",
+   "pos": "WR",
+   "team": "BUF",
+   "said": 7.3,
+   "got": 2.2
+  }
+ ]
 }
