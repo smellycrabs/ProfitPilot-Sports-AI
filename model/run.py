@@ -20,6 +20,9 @@ from model import data, features, predict, prices
 UNITS = {"rec": "catches", "ry": "receiving yards", "ruy": "rushing yards",
          "car": "carries", "py": "passing yards", "dk": "fantasy points"}
 CURVES = {"ry": range(5, 176, 5), "ruy": range(5, 176, 5), "py": range(120, 381, 10)}
+REGULAR = .3             # share of snaps that makes a questionable player worth a second look
+MOST_DOUBTS = 3          # per team
+CHANGED = .07            # smallest change worth showing when a teammate sits
 BUCKETS = (.5, .6, .7, .8, .9, 1.01)
 
 
@@ -85,6 +88,9 @@ def reasons(row, market, effects):
             lines.append(f"Wind around {row[signal]:.0f} mph ({effect})")
         elif signal == "rain" and row[signal] > 0:
             lines.append(f"Rain ({effect})")
+        elif signal == "easy_win" and row[signal] > 0:
+            lines.append(f"Favored by {row['favoured_by']:g}, and big favorites throw less "
+                         f"once they lead ({effect})")
     return lines
 
 
@@ -127,23 +133,72 @@ def assemble(folder, extra_out=(), weather_by_game=None):
     history = data.player_games(plays, teams, view, raw, snaps)
     week_of = {**ahead.set_index("home_team").week, **ahead.set_index("away_team").week}
     out, team_of, status = data.availability(raw, week_of, extra_out)
-    coming = data.upcoming_players(history, ahead, view, out, team_of)
     people = raw["players"].drop_duplicates("gsis_id").set_index("gsis_id")
-    gone = set(people[people.index.isin(out)].pfr_id.dropna())
     following = {(t, season): g.game_id for g in ahead.itertuples()
                  for t in (g.home_team, g.away_team)}
-    missing = data.missing_starters(snaps, view, gone, following)
-    table = features.build(pd.concat([history, coming], ignore_index=True), teams, missing,
-                           published_man_rates(season))
+    questionable = {pid for pid, value in status.items() if value == "Questionable"}
+
+    def table_without(absent):
+        coming = data.upcoming_players(history, ahead, view, absent, team_of)
+        coming["questionable"] = coming.pid.isin(questionable).astype(int)
+        coming["ahead"] = 1
+        gone = set(people[people.index.isin(absent)].pfr_id.dropna())
+        missing = data.missing_starters(snaps, view, gone, following)
+        return features.build(pd.concat([history, coming], ignore_index=True), teams, missing,
+                              published_man_rates(season))
+
+    # Main predictions, then a second set for each team if a questionable regular sits.
+    table = table_without(out).assign(without="")
+    ahead_rows = table[table.ahead == 1]
+    doubts = ahead_rows[(ahead_rows.questionable == 1) & (ahead_rows.offense_pct_8 >= REGULAR)]
+    doubts = doubts.sort_values("offense_pct_8", ascending=False)
+    order = doubts.groupby("team").cumcount()
+    extra = []
+    for turn in range(min(order.max() + 1, MOST_DOUBTS) if len(doubts) else 0):
+        sitting = doubts[order == turn].set_index("team").pid
+        other = table_without(out | set(sitting))
+        other = other[(other.ahead == 1) & other.team.isin(sitting.index)]
+        extra.append(other.assign(without=other.team.map(sitting)))
+    table = pd.concat([table, *extra], ignore_index=True)
     return {"now": now, "season": season, "ahead": ahead, "table": table, "history": history,
             "names": people.display_name, "status": status, "out": out, "team_of": team_of,
-            "weather": known_weather, "rosters": raw["rosters"]}
+            "weather": known_weather, "rosters": raw["rosters"],
+            "plays": data.play_chances(raw, status, week_of)}
+
+
+def outlook(market, row, means, results):
+    """A prediction as the app reads it: mean, and the chance of each mark."""
+    def chances(points):
+        return {str(point): round(predict.chance(means, results, row["mean"], point), 3)
+                for point in points}
+
+    if market == "dk":
+        near = np.argsort(np.abs(means - row["mean"]))[:700]
+        return {"mean": round(float(row["mean"]), 1),
+                "sd": round(float((results[near] - means[near]).std()), 1)}
+    item = {"mean": round(float(row["mean"]), 2), "chance": chances(predict.MARKETS[market]["steps"])}
+    if market in CURVES:                             # for lines between the marks
+        item["curve"] = chances(p for p in CURVES[market] if p <= 3.2 * row["mean"] + 20)
+    return item
+
+
+def add_changes(players, alternatives):
+    """Attach the numbers that change when a questionable teammate sits."""
+    for (sitter, pid), other in alternatives.items():
+        player = players[pid]
+        changed = {}
+        for market, item in other.items():
+            now = player.get("dk") if market == "dk" else player["markets"].get(market)
+            if now is None or abs(item["mean"] / max(now["mean"], .1) - 1) >= CHANGED:
+                changed[market] = item
+        if changed:
+            player.setdefault("without", {})[sitter] = changed
 
 
 def build(world):
     table, names, ahead = world["table"], world["names"], world["ahead"]
-    players, checks = {}, []
-    for market, spec in predict.MARKETS.items():
+    players, alternatives, checks = {}, {}, []
+    for market in predict.MARKETS:
         tested = predict.walk_forward(table, market)
         coming, effects = predict.predict(table, market, tested)
         means, results = predict.past_results(tested, market)
@@ -152,22 +207,18 @@ def build(world):
                 "id": row.pid, "name": names.get(row.pid, row.pid), "pos": row.pos,
                 "team": row.team, "opp": row.opp, "game": row.game_id,
                 "status": world["status"].get(row.pid, ""), "role": role(row), "markets": {}})
-            if market == "dk":
-                near = np.argsort(np.abs(means - row["mean"]))[:700]
-                entry["dk"] = {"mean": round(float(row["mean"]), 1),
-                               "sd": round(float((results[near] - means[near]).std()), 1)}
-                continue
-            chances = {str(step): round(predict.chance(means, results, row["mean"], step), 3)
-                       for step in spec["steps"]}
-            entry["markets"][market] = {
-                "mean": round(float(row["mean"]), 2), "chance": chances,
-                "why": reasons(row, market, effects.loc[index])}
-            if market in CURVES:                     # for lines between the marks
-                entry["markets"][market]["curve"] = {str(point): round(
-                    predict.chance(means, results, row["mean"], point), 3)
-                    for point in CURVES[market] if point <= 3.2 * row["mean"] + 20}
+            item = outlook(market, row, means, results)
+            if row.without:
+                alternatives.setdefault((row.without, row.pid), {})[market] = item
+            elif market == "dk":
+                entry["dk"] = item
+            else:
+                entry["markets"][market] = {**item, "why": reasons(row, market, effects.loc[index])}
+            if row.pid in world["plays"]:
+                entry["plays"] = .40 if row.pos == "QB" else world["plays"][row.pid]
         if market != "dk":
             checks.append(calibration(tested, market, world["season"]))
+    add_changes(players, alternatives)
     skill = (world["rosters"].dropna(subset=["gsis_id"]).sort_values("week")
              .drop_duplicates("gsis_id", keep="last"))
     skill = skill[skill.position.isin(data.POSITIONS)].set_index("gsis_id")
@@ -216,7 +267,7 @@ def slim(player):
     """What grading needs, without the text and the detailed curves."""
     markets = {m: {"mean": item["mean"], "chance": item["chance"]}
                for m, item in player["markets"].items()}
-    return {k: v for k, v in player.items() if k != "role"} | {"markets": markets}
+    return {k: v for k, v in player.items() if k not in ("role", "without")} | {"markets": markets}
 
 
 def saved_prices(folder, latest):
@@ -240,7 +291,8 @@ def save_history(folder, latest, market_prices=None):
                 old = saved["games"].get(game["id"], {})
                 new = saved["games"][game["id"]] = {
                     "made": latest["made"],
-                    "players": [slim(p) for p in latest["players"] if p["game"] == game["id"]]}
+                    "players": [slim(p) for p in latest["players"]
+                                if p["game"] == game["id"] and (p["markets"] or "dk" in p)]}
                 price = (market_prices or {}).get(game["id"]) or old.get("prices")
                 if price:
                     new["prices"] = price

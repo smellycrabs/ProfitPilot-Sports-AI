@@ -12,6 +12,12 @@ SETTINGS = dict(objective="tweedie", tweedie_variance_power=1.3, learning_rate=.
                 bagging_fraction=.8, bagging_freq=1, lambda_l2=5, verbose=-1, seed=1,
                 deterministic=True, force_row_wise=True)
 ROUNDS = 350
+# Players listed as questionable who do play finish at 91% of their prediction,
+# and between .91 and .92 whichever seasons it is measured on.
+QUESTIONABLE = 0.91
+# Big favorites stop throwing once they lead. High passing predictions run too
+# high for them: 267 yards against 278 predicted, 93 games in 2022-26.
+BIG_FAVORITE, HIGH_PASSING = 6.5, 265
 
 # Per market: positions, who is worth predicting, and the matchup signals that
 # held up on held-out seasons.
@@ -28,7 +34,7 @@ MARKETS = {
             "signals": ["vs_ruy", "d_run_yards", "ol_out", "front_out"],
             "steps": (15, 20, 25, 30, 40, 50, 60, 70, 80, 100)},
     "py": {"pos": ("QB",), "use": ("att_8", 15),
-           "signals": ["d_pass_yards", "cb_out", "wind", "rain"],
+           "signals": ["d_pass_yards", "cb_out", "wind", "rain", "easy_win"],
            "steps": (125, 150, 175, 200, 225, 250, 275, 300)},
     "td": {"pos": ("RB", "WR", "TE"), "use": ("dk_8", 5),
            "signals": [], "steps": (1, 2)},
@@ -62,6 +68,14 @@ def _base(train, test, market):
 
     linear = RidgeCV(np.logspace(1, 5, 9)).fit(scaled(train), y)
     return (trees.predict(test[CORE]) + linear.predict(scaled(test)).clip(0)) / 2
+
+
+def _set_base(rows, base, market):
+    """Store the base prediction and the one signal that depends on it."""
+    rows["base"] = base
+    if market == "py":
+        excess = (rows.base - HIGH_PASSING).clip(lower=0) / rows.base
+        rows["easy_win"] = excess * (rows.favoured_by >= BIG_FAVORITE)
 
 
 class Matchup:
@@ -106,7 +120,7 @@ def walk_forward(frame, market, first=2021):
     for season in sorted(s for s in known.season.unique() if s >= first):
         test = known[(known.season == season) & _worth(known, market)].copy()
         if len(test):
-            test["base"] = _base(known[known.season < season], test, market)
+            _set_base(test, _base(known[known.season < season], test, market), market)
             parts.append(test)
     out = pd.concat(parts)
     out["mean"] = out.base
@@ -149,7 +163,10 @@ def predict(frame, market, tested):
     ahead = rows[rows[market].isna() & _worth(rows, market)].copy()
     if ahead.empty:
         return ahead, None
-    ahead["base"] = _base(known, ahead, market)
+    _set_base(ahead, _base(known, ahead, market), market)
     fix = Matchup(tested, market)
     ahead["mean"] = fix.apply(ahead, ahead.base)
+    if "questionable" in ahead:
+        ahead["mean"] *= np.where((ahead.questionable == 1) & (ahead.pos != "QB"),
+                                  QUESTIONABLE, 1)
     return ahead, fix.effects(ahead)

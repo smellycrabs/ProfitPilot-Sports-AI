@@ -80,7 +80,7 @@ half is an assumption.
 A player whose game was scanned but who has no posted line is projected at zero,
 because he is usually out or barely playing. Calibration numbers come from
 2023-25 nflverse stats (`research/exp_dfs.py`). The margin removed from
-anytime-TD prices (15%) is an assumption. Lineups have no track record yet.
+anytime-TD prices (6.5%) is a rough estimate from three prices that traded both ways on Kalshi. Lineups have no track record yet.
 
 ## Best Bets
 
@@ -109,6 +109,10 @@ It runs on GitHub three times a day during the season
 doesn't change and the app doesn't restart. Each run also grades saved
 predictions whose games have finished. To run it by hand, open the Actions tab,
 choose **Matchup model**, then **Run workflow**. To stop it, disable the workflow there.
+
+**Anyone ruled out?** (Matchups, Best Bets and the lineup builder) lists everyone who is
+questionable. Inactives come out about 90 minutes before kickoff: pick anyone who is
+out, and his teammates' numbers update in all three tabs.
 
 The lineup builder uses these projections for players without loaded props, and
 starts anyone out, on injured reserve or on the practice squad at zero.

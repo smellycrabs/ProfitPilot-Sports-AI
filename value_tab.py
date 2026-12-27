@@ -87,6 +87,7 @@ def render(api_key, api_get, bookmakers, scan):
     chosen = st.multiselect(
         "Games", list(labels), format_func=labels.get, key="value_games",
         default=[_game(g) for g in games if g["kickoff"][:10] == first_day][:4])
+    matchups_tab.out_picker("bets")
     events = [e for e in scan["props"].values() if dfs.event_game(e) in chosen]
     loaded = {dfs.event_game(e) for e in events if dfs_tab._has_props(e)}
     if api_key:
@@ -152,6 +153,6 @@ def render(api_key, api_get, bookmakers, scan):
     st.caption(
         "These are the likeliest parlays that reach your payout. Every added leg adds another "
         "sportsbook cut, so parlays usually return less than single bets. Touchdown "
-        "prices are only quoted one way, so their cut (15%) is an assumption. "
+        "prices are only quoted one way, so their cut is a rough estimate. "
         + ("" if graded.get("lines") else
            "None of these picks have been graded yet, so treat small edges as unproven."))

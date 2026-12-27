@@ -19,6 +19,9 @@ FIRST_SEASON = 2018
 POSITIONS = {"QB": "QB", "RB": "RB", "FB": "RB", "HB": "RB", "WR": "WR", "TE": "TE"}
 SAME_TEAM = {"LAR": "LA", "JAC": "JAX", "OAK": "LV", "SD": "LAC", "STL": "LA"}
 OUT = {"Out", "Doubtful"}
+# Regulars listed as questionable, 2021-26 (1,636 cases): how often they played,
+# by their last practice. Quarterbacks played 40% of the time (188 cases).
+PLAYS_IF_QUESTIONABLE = {"Full": .87, "Limited": .71, "Did Not": .45}
 PBP = ["play_id", "game_id", "posteam", "defteam", "rush", "qb_dropback", "pass_attempt",
        "complete_pass", "sack", "air_yards", "epa", "pass_oe", "receiver_player_id",
        "rusher_player_id", "passer_player_id", "receiving_yards", "rushing_yards",
@@ -277,6 +280,19 @@ def availability(raw, week_of, extra_out=()):
     names = raw["players"].drop_duplicates("gsis_id").set_index("gsis_id").display_name
     unavailable |= {pid for pid, name in names.items() if name in set(extra_out)}
     return unavailable, team, status
+
+
+def play_chances(raw, status, week_of):
+    """How often questionable players with the same final practice have played."""
+    reports = raw["injuries"]
+    if not len(reports):
+        return {}
+    reports = reports.assign(team=reports.team.replace(SAME_TEAM))
+    reports = reports[reports.week == reports.team.map(week_of)]
+    practice = reports.set_index("gsis_id").practice_status.fillna("").to_dict()
+    return {pid: next((chance for start, chance in PLAYS_IF_QUESTIONABLE.items()
+                       if practice.get(pid, "").startswith(start)), .70)
+            for pid, value in status.items() if value == "Questionable"}
 
 
 def upcoming_players(history, ahead, view, unavailable, team_of):

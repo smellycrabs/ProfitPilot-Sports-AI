@@ -10,6 +10,8 @@ using only earlier seasons.
 |---|---|
 | Role (targets, carries, snaps) | By far the largest part. |
 | His season so far, and his role right now (last couple of games against his usual share, place on the depth chart, days of rest) | Raised carries R² from .467 to .481, rushing yards from .322 to .332, passing yards from .119 to .144 and catches from .314 to .320. Better in all four seasons for catches, receiving yards and carries; rushing and passing yards got slightly worse in 2026. |
+| Being listed as questionable | Regulars sat out 30% of the time (1,636 cases, 2021-26): 13% after a full practice, 29% after a limited one, 55% after none. Those who played finished at 91% of their prediction, between .91 and .92 whichever seasons it is measured on, so predictions are cut to 91%. That helped every player market on average, though not in every season. |
+| Being a big favorite with a high passing prediction | Teams favored by 6.5 or more, predicted for 265+ yards: 267 actual against 278 (93 games, 2022-26). The correction helped in four of five seasons and got 2025 slightly worse. |
 | Who is out, and who the quarterback is | Second. Raised carries R² from .39 to .43 and catches from .306 to .318. |
 | Point spread and total | Small help for everyone, most for rushing and passing yards. |
 | What the defense gives up to that position, adjusted for who it has faced | Same direction in all five seasons, 2021-25. The softest tenth of matchups produced 8% more catches and 10% more rushing yards than predicted. The toughest tenth produced 4% fewer catches and 11% fewer rushing yards. |
@@ -82,7 +84,9 @@ going over, multiplying said 31%, the links said 36%, and it happened 34% of the
 
 - Not yet tested against sportsbook lines, which already use most of this. A likely
   result is not automatically a good bet: compare the price with the "fair odds".
-- The tests know who was active. A live prediction relies on injury reports.
+- The tests know who was active. A live prediction relies on injury reports. For
+  questionable regulars it also saves a second set of numbers for their teammates,
+  which the app swaps in when you pick them under "Anyone ruled out?".
 - Coverage for a season is published after it ends. `model/man_rates.json` can
   hold current rates; otherwise a team's last charted rate is used.
 - The matchup corrections are small. They improve R² by about .002 to .005.
