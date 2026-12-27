@@ -86,17 +86,26 @@ going over, multiplying said 31%, the links said 36%, and it happened 34% of the
 2026, with chances that only know earlier seasons. Each leg is a mark the model gives
 58-78%, and legs where the model is furthest above the player's season average come first.
 
-| Legs | With a touchdown: said, hit | Without: said, hit |
-|---|---|---|
-| 2 | 27.6%, 28.8% | 46.3%, 47.3% |
-| 3 | 18.9%, 19.9% | 31.7%, 33.8% |
-| 4 | 13.0%, 14.1% | 21.8%, 24.6% |
+A yardage or catch leg is left out if the player reached the mark in fewer than 3 of his
+last 5 games, if his last three games of targets, carries or passes are more than 15%
+below his season's, or if the lead player at his position has reached the mark against
+this defense in under half its games.
 
-Each cell covers about 3,100 parlays. Four-leg ideas with a touchdown most often win
-exactly three legs (38% of the time).
+| Legs | With a touchdown: said, hit | Hit without the screen | No touchdown: said, hit | Hit without the screen |
+|---|---|---|---|---|
+| 2 | 28.1%, 29.4% | 28.8% | 47.6%, 50.2% | 47.3% |
+| 3 | 19.5%, 21.7% | 19.9% | 32.9%, 36.7% | 33.8% |
+| 4 | 13.7%, 16.0% | 14.1% | 22.8%, 27.7% | 24.6% |
 
-For yards and catches, where a season average alone gave these legs 54-59%, the model
-said 68-69% and 67-70% hit. That beats a season average, not a sportsbook.
+Each cell covers 2,200 to 3,100 parlays. Most of the gain comes from picking likelier legs:
+the model already weighs form, workload and the defense. On 31,768 past bets, those with
+two warning signs hit 60% and the model said 60%. Touchdown legs show
+the same record but aren't screened. On 2,042 past touchdown bets the model gave 38% or
+more, those passing all three checks hit 47.0% (47.3% said) and the rest 44.8% (44.6%
+said), so the checks added nothing the model didn't know.
+
+For yards and catches, where a season average alone gave these legs 61-63%, the model
+said 69-70% and 69-72% hit. That beats a season average, not a sportsbook.
 
 Looked at after the first six live games and left out, because they didn't help on past
 seasons: correcting each player, team or position for its own recent misses, and adding

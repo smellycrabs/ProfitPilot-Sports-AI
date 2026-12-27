@@ -14,8 +14,8 @@ from betting import american_odds, decimal_odds
 PLAYABLE = ("DraftKings", "FanDuel", "BetMGM", "Caesars", "BetRivers", "Fanatics",
             "ESPN BET", "Hard Rock Bet", "Bally Bet")
 # How often value.ideas hit on past games, and how many (research/exp_parlays.py).
-REPLAY = {True: {2: (.288, 3130), 3: (.199, 3130), 4: (.141, 3123)},
-          False: {2: (.473, 3132), 3: (.338, 3130), 4: (.246, 3083)}}
+REPLAY = {True: {2: (.294, 2865), 3: (.217, 2813), 4: (.160, 2580)},
+          False: {2: (.502, 2832), 3: (.367, 2647), 4: (.277, 2231)}}
 PAYOUTS = (200, 300, 400, 500, 750, 1000, 1500, 2000, 3000)
 
 
@@ -61,19 +61,30 @@ def _parlay(parlay, number):
         st.caption(chance + f'Average return on \\$10: {_money(parlay["value"])}.')
 
 
+def _seen(leg):
+    """His last few games and this defense's season, in one line."""
+    seen = leg["record"]
+    if not seen:
+        return ""
+    trend = "up" if seen["trend"] >= 1.1 else "down" if seen["trend"] <= .9 else "steady"
+    return (f'  \n  Did it in {seen["hits"]} of his last {seen["games"]}, workload {trend}. '
+            f'This defense has allowed it in {seen["allowed"]} of {seen["faced"]}.')
+
+
 def _idea(idea, number):
     st.markdown(f'**{number}. Hits about 1 time in {1 / idea["chance"]:.0f}** '
                 f'({idea["chance"]:.0%}) · worth it if \\$10 pays \\${10 / idea["chance"]:.0f} or more')
     for leg in idea["legs"]:
         usual = f' (his average alone says {leg["usual"]:.0%})' if leg["usual"] is not None else ""
         why = f'  \n  {leg["why"]}' if leg["why"] else ""
-        st.markdown(f'- {leg["player"]} ({leg["team"]}) · {leg["bet"]} · **{leg["chance"]:.0%}**{usual}{why}')
+        st.markdown(f'- {leg["player"]} ({leg["team"]}) · {leg["bet"]} · **{leg["chance"]:.0%}**{usual}'
+                    f'{_seen(leg)}{why}')
 
 
 def _ideas(latest, chosen):
     """Parlays from the matchups alone, for Kalshi or anywhere the app has no prices."""
     st.markdown("##### Parlay ideas from the matchups")
-    if not any("usual" in item for p in latest["players"] for item in p["markets"].values()):
+    if not any("record" in item for p in latest["players"] for item in p["markets"].values()):
         st.info("Ideas show up after the model's next run on GitHub.")
         return
     ids = [g["id"] for g in latest["games"] if _game(g) in chosen]
@@ -88,7 +99,10 @@ def _ideas(latest, chosen):
     said, count = REPLAY[touchdown][legs]
     st.caption(
         f'{legs}-leg ideas built this way hit {said:.0%} of the time in a replay of {count:,} '
-        "single-game ideas from 2022 to 2026. All overs, no odds credits used. Compare the total payout with the one "
+        "single-game ideas from 2022 to 2026. Yardage and catch bets are left out if he hasn't "
+        "done it in most of his last 5 games, his workload is falling, or this defense rarely "
+        "allows it. Touchdown bets show the same record but aren't ruled out by it, because it "
+        "didn't predict who scored in past seasons. All overs, no odds credits used. Compare the total payout with the one "
         "shown: if your app pays less, skip it.")
 
 

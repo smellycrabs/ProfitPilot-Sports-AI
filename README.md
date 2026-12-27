@@ -100,7 +100,9 @@ chance for each line, and prices only for up to five picks a game.
 
 **Parlay ideas from the matchups** needs no odds key. It picks legs where the model likes
 a player more than his season average does, shows the chance of the whole parlay, and says
-what $10 has to pay to be worth it, so it works for Kalshi too. One idea of each size is
+what $10 has to pay to be worth it, so it works for Kalshi too. It leaves out yardage and
+catch bets with a warning sign: not done in most of his last 5 games, a falling workload,
+or a defense that rarely allows it. One idea of each size is
 saved per game before kickoff and graded afterwards under "How the model is doing".
 
 ## Matchup model

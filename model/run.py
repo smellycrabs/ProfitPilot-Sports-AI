@@ -17,6 +17,7 @@ import pandas as pd
 
 import value
 from model import data, features, predict, prices
+from model.record import WORK, Records
 
 UNITS = {"rec": "catches", "ry": "receiving yards", "ruy": "rushing yards",
          "car": "carries", "py": "passing yards", "dk": "fantasy points"}
@@ -210,7 +211,7 @@ def add_changes(players, alternatives):
 
 def build(world):
     table, names, ahead = world["table"], world["names"], world["ahead"]
-    players, alternatives, checks = {}, {}, []
+    players, alternatives, checks, records = {}, {}, [], Records(table)
     for market in predict.MARKETS:
         tested = predict.walk_forward(table, market)
         coming, effects = predict.predict(table, market, tested)
@@ -227,8 +228,10 @@ def build(world):
                 entry["dk"] = item
             else:
                 average = usual(tested, market, row, predict.MARKETS[market]["steps"])
+                record = records(row, market) if market in WORK else None
                 entry["markets"][market] = {**item, "why": reasons(row, market, effects.loc[index]),
-                                            **({"usual": average} if average else {})}
+                                            **({"usual": average} if average else {}),
+                                            **({"record": record} if record else {})}
             if row.pid in world["plays"]:
                 entry["plays"] = .40 if row.pos == "QB" else world["plays"][row.pid]
         if market != "dk":

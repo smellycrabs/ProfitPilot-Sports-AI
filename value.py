@@ -193,11 +193,34 @@ LIKELY, AIM = (.58, .78), .68
 ENOUGH = {"rec": 2.0, "ry": 20.0, "ruy": 20.0, "py": 150.0}
 
 
+def record(item, step):
+    """The player's last few games and this defense's season, against one mark."""
+    seen = item.get("record")
+    if not seen:
+        return None
+    step = float(step)
+    return {"hits": sum(result >= step for result in seen["recent"]), "games": len(seen["recent"]),
+            "allowed": sum(result >= step for result in seen["allowed"]),
+            "faced": len(seen["allowed"]), "trend": seen["trend"]}
+
+
+def warnings(item, step):
+    """Reasons to leave a bet out, whatever the model's chance says."""
+    seen = record(item, step)
+    if seen is None:
+        return ["too few games to check"]
+    return [text for wrong, text in (
+        (seen["hits"] < .6 * seen["games"], "hasn't done it often enough lately"),
+        (seen["trend"] < .85, "his workload is falling"),
+        (seen["allowed"] < .5 * seen["faced"], "this defense rarely allows it")) if wrong]
+
+
 def matchup_legs(latest, games):
     """One leg per player and stat, where this matchup helps him most first.
 
     "Helps" is the model's chance minus what his season average alone would
-    give. Players who might not play are left out.
+    give. Players who might not play are left out, and so is any yardage or
+    catch bet with a warning.
     """
     def because(player, market, item):
         """The top reason in his favour, or else the part of his role that fits the bet."""
@@ -216,17 +239,18 @@ def matchup_legs(latest, games):
             if market == "td":
                 scorers.append({**shared, "market": market, "step": "1", "bet": "Anytime touchdown",
                                 "chance": item["chance"]["1"], "usual": None,
+                                "record": record(item, 1),
                                 "why": because(player, market, item)})
             usual = item.get("usual")
             if not usual or item["mean"] < ENOUGH.get(market, math.inf):
                 continue
             marks = [(abs(chance - AIM), step) for step, chance in item["chance"].items()
-                     if LIKELY[0] <= chance <= LIKELY[1]]
+                     if LIKELY[0] <= chance <= LIKELY[1] and not warnings(item, step)]
             if marks:
                 step = min(marks)[1]
                 legs.append({**shared, "market": market, "step": step,
                              "bet": f"{step}+ {WORDS[market]}", "chance": item["chance"][step],
-                             "usual": usual[step], "why": because(player, market, item)})
+                             "usual": usual[step], "record": record(item, step), "why": because(player, market, item)})
     return (sorted(legs, key=lambda leg: leg["usual"] - leg["chance"]),
             sorted(scorers, key=lambda leg: -leg["chance"]))
 
