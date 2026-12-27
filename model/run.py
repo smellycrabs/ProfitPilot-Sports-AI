@@ -139,7 +139,7 @@ def assemble(folder, extra_out=(), weather_by_game=None):
     questionable = {pid for pid, value in status.items() if value == "Questionable"}
 
     def table_without(absent):
-        coming = data.upcoming_players(history, ahead, view, absent, team_of)
+        coming = data.upcoming_players(history, ahead, view, absent, team_of, raw["depth"])
         coming["questionable"] = coming.pid.isin(questionable).astype(int)
         coming["ahead"] = 1
         gone = set(people[people.index.isin(absent)].pfr_id.dropna())

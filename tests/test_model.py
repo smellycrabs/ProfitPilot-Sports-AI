@@ -105,6 +105,15 @@ class InjuryTests(unittest.TestCase):
         status = {"a": "Questionable", "b": "Questionable", "c": "Out"}
         self.assertEqual(data.play_chances(raw, status, {"CIN": 16}), {"a": .87, "b": .70})
 
+    def test_depth_chart_names_the_starter(self):
+        depth = pd.DataFrame([
+            ("2026-12-20", "ATL", "old", "QB", 1), ("2026-12-27", "ATL", "new", "QB", 1),
+            ("2026-12-27", "ATL", "old", "QB", 2), ("2026-12-27", "NO", "hurt", "QB", 1),
+            ("2026-12-27", "NO", "next", "QB", 2), ("2026-12-27", "NO", "back", "RB", 1)],
+            columns=["dt", "team", "gsis_id", "pos_abb", "pos_rank"])
+        self.assertEqual(data.named_starters(depth, {"hurt"}), {"ATL": "new", "NO": "next"})
+        self.assertEqual(data.named_starters(pd.DataFrame(), set()), {})
+
     def test_high_passing_signal_is_only_for_big_favorites(self):
         rows = pd.DataFrame({"favoured_by": [9.5, 3.0, 9.5]})
         predict._set_base(rows, np.array([300.0, 300.0, 240.0]), "py")

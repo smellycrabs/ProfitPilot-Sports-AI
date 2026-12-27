@@ -87,6 +87,10 @@ going over, multiplying said 31%, the links said 36%, and it happened 34% of the
 - The tests know who was active. A live prediction relies on injury reports. For
   questionable regulars it also saves a second set of numbers for their teammates,
   which the app swaps in when you pick them under "Anyone ruled out?".
+- Starting quarterbacks come from daily depth charts. In 2026 that named the right one
+  in 409 of 418 starts, against 377 for "whoever started last", and in 38 of the 46
+  games where the starter changed, against 5. A new starter with no games this season
+  gets no projection.
 - Coverage for a season is published after it ends. `model/man_rates.json` can
   hold current rates; otherwise a team's last charted rate is used.
 - The matchup corrections are small. They improve R² by about .002 to .005.
