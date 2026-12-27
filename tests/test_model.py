@@ -12,6 +12,7 @@ from test_dfs import salary_csv
 
 try:
     from model import data, predict, run
+    from model.record import Records
 except ImportError:                                  # the app doesn't need LightGBM
     predict = run = None
 
@@ -130,9 +131,19 @@ class ModelTests(unittest.TestCase):
         ladder = [predict.chance(means, results, 4.0, step) for step in range(1, 9)]
         self.assertEqual(ladder, sorted(ladder, reverse=True))
 
+    def test_records_only_look_back(self):
+        rows = [{"season": 2026, "week": week, "game_id": f"g{week}", "pid": pid, "opp": opp, "pos": "WR",
+                 "rec": rec, "ry": 0.0, "ruy": 0.0, "py": 0.0, "td": 0.0, "tgt": tgt, "car": 0.0, "att": 0.0}
+                for week in range(1, 9) for pid, opp, rec, tgt in (("a", "MIA", week, 8), ("b", "MIA", 1, 2))]
+        row = pd.Series({"season": 2026, "week": 7, "pid": "a", "opp": "MIA", "pos": "WR"})
+        found = Records(pd.DataFrame(rows))(row, "rec")
+        self.assertEqual(found, {"recent": [2, 3, 4, 5, 6], "trend": 1.0, "allowed": [1, 2, 3, 4, 5, 6]})
+        self.assertIsNone(Records(pd.DataFrame(rows))(row.replace({7: 4}), "rec"))    # too few games
+
     def test_parlays_are_saved_and_graded(self):
         def player(pid, chance):
-            item = {"mean": 5.0, "chance": {"4": chance}, "usual": {"4": .5}, "why": []}
+            item = {"mean": 5.0, "chance": {"4": chance}, "usual": {"4": .5}, "why": [],
+                    "record": {"recent": [5, 5, 5, 5, 5], "trend": 1.0, "allowed": [5, 5, 5, 5, 5]}}
             return {**saved_player(pid, pid), "markets": {
                 "rec": item, "td": {"mean": .4, "chance": {"1": chance - .3}, "why": []}}}
         with tempfile.TemporaryDirectory() as folder:

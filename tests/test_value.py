@@ -187,7 +187,8 @@ class IdeaTests(unittest.TestCase):
         def player(pid, chance, usual, td, **more):
             return {"id": pid, "name": pid, "pos": "WR", "team": "BUF", "game": "g1", "markets": {
                 "rec": {"mean": 5.0, "chance": {"3": .9, "4": chance, "6": .3},
-                        "usual": {"3": .8, "4": usual, "6": .2}, "why": ["x"]},
+                        "usual": {"3": .8, "4": usual, "6": .2}, "why": ["x"],
+                        "record": {"recent": [4, 5, 2, 6, 4], "trend": 1.0, "allowed": [5, 3, 6, 4, 8, 2]}},
                 "td": {"mean": .4, "chance": {"1": td}, "why": []}}, **more}
         return {"players": [player("a", .68, .40, .30), player("b", .70, .69, .50),
                             player("c", .66, .55, .20), player("d", .67, .30, .60, plays=.7),
@@ -201,6 +202,19 @@ class IdeaTests(unittest.TestCase):
         used = [(leg["id"], leg["market"]) for idea in found for leg in idea["legs"]]
         self.assertEqual(len(used), len(set(used)))
         self.assertNotIn("d", {pid for pid, _ in used})                              # might not play
+
+    def test_warning_signs_rule_a_bet_out(self):
+        item = self.latest()["players"][0]["markets"]["rec"]
+        self.assertEqual(value.record(item, "4"),
+                         {"hits": 4, "games": 5, "allowed": 4, "faced": 6, "trend": 1.0})
+        self.assertEqual(value.warnings(item, "4"), [])
+        for change in ({"recent": [4, 5, 2, 3, 1]}, {"trend": .7}, {"allowed": [1, 2, 3, 3, 9, 2]}):
+            latest = self.latest()
+            latest["players"][0]["markets"]["rec"]["record"].update(change)
+            self.assertEqual(len(value.warnings(latest["players"][0]["markets"]["rec"], "4")), 1)
+            legs, _ = value.matchup_legs(latest, {"g1"})
+            self.assertNotIn("a", {leg["id"] for leg in legs})
+        self.assertTrue(value.warnings({"chance": {}}, "4"))
 
     def test_ideas_need_enough_legs(self):
         self.assertEqual(value.ideas(self.latest(), ["g2"], 2, True), [])

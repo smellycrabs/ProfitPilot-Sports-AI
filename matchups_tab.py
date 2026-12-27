@@ -8,6 +8,8 @@ import pandas as pd
 import requests
 import streamlit as st
 
+import value
+
 SOURCE = "https://raw.githubusercontent.com/smellycrabs/ProfitPilot-Sports-AI/model-data"
 MARKETS = {"rec": "catches", "ry": "receiving yards", "ruy": "rushing yards",
            "car": "carries", "py": "passing yards", "td": "touchdown"}
@@ -55,7 +57,7 @@ def without(output, absent):
             else:
                 old = player["markets"].get(market, {})
                 player["markets"][market] = {
-                    **{k: old[k] for k in ("usual",) if k in old}, **item,
+                    **{k: old[k] for k in ("usual", "record") if k in old}, **item,
                     "why": ["Updated for the teammate who is out"] + old.get("why", [])}
         players.append(player)
     return {**output, "players": players, "unavailable": output["unavailable"] + gone}
@@ -116,6 +118,13 @@ def likely(players, least, markets):
     return pd.DataFrame(rows)
 
 
+def _record(item, step):
+    """How often he has reached this mark lately, and how often this defense has allowed it."""
+    seen = value.record(item, step)
+    return seen and {"Last 5": f'{seen["hits"]} of {seen["games"]}',
+                     "Allowed": f'{seen["allowed"]} of {seen["faced"]}'} or {}
+
+
 def _player(player):
     st.markdown(f'**{player["name"]}** · {player["pos"]}, {player["team"]} vs {player["opp"]}'
                 + (f' · {player["status"]}' if player["status"] else ""))
@@ -138,8 +147,8 @@ def _player(player):
         shown = [(step, chance) for step, chance in item["chance"].items() if .08 <= chance <= .97]
         if shown:
             st.dataframe(pd.DataFrame(
-                [{"Mark": f"{step}+", "Chance": round(chance * 100), "Fair odds": fair_odds(chance)}
-                 for step, chance in shown]), hide_index=True, use_container_width=True,
+                [{"Mark": f"{step}+", "Chance": round(chance * 100), "Fair odds": fair_odds(chance),
+                  **_record(item, step)} for step, chance in shown]), hide_index=True, use_container_width=True,
                 column_config={"Chance": st.column_config.NumberColumn(format="%d%%")})
 
 

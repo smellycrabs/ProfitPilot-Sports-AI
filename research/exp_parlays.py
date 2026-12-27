@@ -1,8 +1,9 @@
 """Replay the app's own parlay ideas over past seasons.
 
-    python research/exp_parlays.py WALK_FORWARD.pkl
+    python research/exp_parlays.py WALK_FORWARD.pkl WORLD.pkl
 
-WALK_FORWARD.pkl holds {market: predict.walk_forward(table, market)}. Every
+WALK_FORWARD.pkl holds {market: predict.walk_forward(table, market)} and
+WORLD.pkl what run.assemble returns. Every
 game from 2022 on gets the parlays value.ideas would have shown, using chances
 that only know earlier seasons.
 """
@@ -17,12 +18,13 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import value                                                        # noqa: E402
 from model import predict, run                                      # noqa: E402
+from model.record import Records                                    # noqa: E402
 
 MARKETS = ("rec", "ry", "ruy", "py", "td")
 
 
-def replay(tables, first=2022):
-    games, truth = {}, {}
+def replay(tables, history, first=2022):
+    games, truth, records = {}, {}, Records(history)
     for market in MARKETS:
         table = tables[market]
         for season in range(first, int(table.season.max()) + 1):
@@ -39,6 +41,7 @@ def replay(tables, first=2022):
                           if value.LIKELY[0] <= item["chance"][str(s)] <= value.LIKELY[1]]
                 if market != "td":
                     item["usual"] = likely and run.usual(past, market, row, likely)
+                item["record"] = records(row, market)
                 player = games.setdefault((season, row.game_id), {}).setdefault(row.pid, {
                     "id": row.pid, "name": row.pid, "pos": row.pos, "team": row.team,
                     "game": row.game_id, "markets": {}})
@@ -65,7 +68,9 @@ def replay(tables, first=2022):
 
 if __name__ == "__main__":
     with open(sys.argv[1], "rb") as file:
-        parlays, legs = replay(pickle.load(file))
+        tables = pickle.load(file)
+    with open(sys.argv[2], "rb") as file:
+        parlays, legs = replay(tables, pickle.load(file)["table"])
     show = dict(n=("hit", "size"), said=("said", "mean"), hit=("hit", "mean"))
     print(parlays.groupby(["td", "legs"]).agg(**show).round(3).to_string())
     print(parlays[parlays["rank"] == 0].groupby(["td", "legs"]).agg(**show).round(3).to_string())
