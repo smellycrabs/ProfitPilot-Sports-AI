@@ -110,8 +110,8 @@ The record against his own spot adds a little. Over 44,894 past bets the model g
 50-80%, those where it was 65% or better hit 71% (68% said). Where it was 35% or worse
 they hit 60% (61% said).
 
-For yards and catches, where a season average alone gave these legs 62-65%, the model
-said 69-70% and 69-73% hit. That beats a season average, not a sportsbook.
+For yards and catches, where a season average alone gave these legs 62-64%, the model
+said 69-70% and 70-73% hit. That beats a season average, not a sportsbook.
 
 Looked at after the first six live games and left out, because they didn't help on past
 seasons: correcting each player, team or position for its own recent misses, and adding
