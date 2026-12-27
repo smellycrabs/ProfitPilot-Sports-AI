@@ -14,8 +14,8 @@ from betting import american_odds, decimal_odds
 PLAYABLE = ("DraftKings", "FanDuel", "BetMGM", "Caesars", "BetRivers", "Fanatics",
             "ESPN BET", "Hard Rock Bet", "Bally Bet")
 # How often value.ideas hit on past games, and how many (research/exp_parlays.py).
-REPLAY = {True: {2: (.294, 2865), 3: (.217, 2813), 4: (.160, 2580)},
-          False: {2: (.502, 2832), 3: (.367, 2647), 4: (.277, 2231)}}
+REPLAY = {True: {2: (.300, 2858), 3: (.220, 2740), 4: (.171, 2347)},
+          False: {2: (.515, 2769), 3: (.381, 2431), 4: (.283, 1883)}}
 PAYOUTS = (200, 300, 400, 500, 750, 1000, 1500, 2000, 3000)
 
 
@@ -68,7 +68,8 @@ def _seen(leg):
         return ""
     trend = "up" if seen["trend"] >= 1.1 else "down" if seen["trend"] <= .9 else "steady"
     return (f'  \n  Did it in {seen["hits"]} of his last {seen["games"]}, workload {trend}. '
-            f'This defense has allowed it in {seen["allowed"]} of {seen["faced"]}.')
+            f'Players in his spot have done it in {seen["allowed"]} of {seen["faced"]} '
+            'against this defense.')
 
 
 def _idea(idea, number):
@@ -100,8 +101,8 @@ def _ideas(latest, chosen):
     st.caption(
         f'{legs}-leg ideas built this way hit {said:.0%} of the time in a replay of {count:,} '
         "single-game ideas from 2022 to 2026. Yardage and catch bets are left out if he hasn't "
-        "done it in most of his last 5 games, his workload is falling, or this defense rarely "
-        "allows it. Touchdown bets show the same record but aren't ruled out by it, because it "
+        "done it in most of his last 5 games, his workload is falling, or players in his spot "
+        "rarely do it against this defense. Touchdown bets show the same record but aren't ruled out by it, because it "
         "didn't predict who scored in past seasons. All overs, no odds credits used. Compare the total payout with the one "
         "shown: if your app pays less, skip it.")
 

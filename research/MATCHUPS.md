@@ -88,24 +88,30 @@ going over, multiplying said 31%, the links said 36%, and it happened 34% of the
 
 A yardage or catch leg is left out if the player reached the mark in fewer than 3 of his
 last 5 games, if his last three games of targets, carries or passes are more than 15%
-below his season's, or if the lead player at his position has reached the mark against
-this defense in under half its games.
+below his season's, or if players in his spot have reached the mark against this defense
+in under half its games. His spot is his place among available teammates at his position
+by share of targets or carries, so a second receiver is compared with second receivers.
 
 | Legs | With a touchdown: said, hit | Hit without the screen | No touchdown: said, hit | Hit without the screen |
 |---|---|---|---|---|
-| 2 | 28.1%, 29.4% | 28.8% | 47.6%, 50.2% | 47.3% |
-| 3 | 19.5%, 21.7% | 19.9% | 32.9%, 36.7% | 33.8% |
-| 4 | 13.7%, 16.0% | 14.1% | 22.8%, 27.7% | 24.6% |
+| 2 | 28.2%, 30.0% | 28.8% | 48.1%, 51.5% | 47.3% |
+| 3 | 19.7%, 22.0% | 19.9% | 33.5%, 38.1% | 33.8% |
+| 4 | 14.1%, 17.1% | 14.1% | 23.5%, 28.3% | 24.6% |
 
-Each cell covers 2,200 to 3,100 parlays. Most of the gain comes from picking likelier legs:
-the model already weighs form, workload and the defense. On 31,768 past bets, those with
-two warning signs hit 60% and the model said 60%. Touchdown legs show
+Each cell covers 1,800 to 3,100 parlays. Some of the gain comes from picking likelier legs:
+the model already weighs form, workload and the defense. On 31,768 past bets
+(checked against the lead player at the position), those with two warning signs hit 60%
+and the model said 60%. Touchdown legs show
 the same record but aren't screened. On 2,042 past touchdown bets the model gave 38% or
 more, those passing all three checks hit 47.0% (47.3% said) and the rest 44.8% (44.6%
 said), so the checks added nothing the model didn't know.
 
-For yards and catches, where a season average alone gave these legs 61-63%, the model
-said 69-70% and 69-72% hit. That beats a season average, not a sportsbook.
+The record against his own spot adds a little. Over 44,894 past bets the model gave
+50-80%, those where it was 65% or better hit 71% (68% said). Where it was 35% or worse
+they hit 60% (61% said).
+
+For yards and catches, where a season average alone gave these legs 62-65%, the model
+said 69-70% and 69-73% hit. That beats a season average, not a sportsbook.
 
 Looked at after the first six live games and left out, because they didn't help on past
 seasons: correcting each player, team or position for its own recent misses, and adding

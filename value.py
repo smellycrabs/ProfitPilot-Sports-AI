@@ -212,7 +212,7 @@ def warnings(item, step):
     return [text for wrong, text in (
         (seen["hits"] < .6 * seen["games"], "hasn't done it often enough lately"),
         (seen["trend"] < .85, "his workload is falling"),
-        (seen["allowed"] < .5 * seen["faced"], "this defense rarely allows it")) if wrong]
+        (seen["allowed"] < .5 * seen["faced"], "players in his spot rarely do it against this defense")) if wrong]
 
 
 def matchup_legs(latest, games):
