@@ -1,70 +1,77 @@
 {
- "graded_games": 3,
- "did_not_play": 8,
+ "graded_games": 5,
+ "did_not_play": 12,
  "positions": [
   {
    "pos": "QB",
-   "n": 6,
-   "said": 18.4,
-   "got": 15.0,
-   "typical_miss": 4.8
-  },
-  {
-   "pos": "RB",
-   "n": 9,
-   "said": 13.0,
-   "got": 12.7,
+   "n": 10,
+   "said": 18.2,
+   "got": 16.0,
    "typical_miss": 4.0
   },
   {
+   "pos": "RB",
+   "n": 16,
+   "said": 11.4,
+   "got": 13.4,
+   "typical_miss": 5.3
+  },
+  {
    "pos": "TE",
-   "n": 6,
-   "said": 7.1,
-   "got": 7.5,
+   "n": 10,
+   "said": 8.0,
+   "got": 8.9,
    "typical_miss": 3.5
   },
   {
    "pos": "WR",
-   "n": 16,
-   "said": 10.5,
-   "got": 12.8,
-   "typical_miss": 6.7
+   "n": 25,
+   "said": 11.0,
+   "got": 11.6,
+   "typical_miss": 6.6
   }
  ],
  "players": [],
  "chances": [
   {
    "from": 0.5,
-   "said": 0.549,
-   "hit": 0.516,
-   "n": 64
+   "said": 0.547,
+   "hit": 0.505,
+   "n": 99
   },
   {
    "from": 0.6,
-   "said": 0.653,
-   "hit": 0.742,
-   "n": 62
+   "said": 0.652,
+   "hit": 0.711,
+   "n": 97
   },
   {
    "from": 0.7,
    "said": 0.75,
-   "hit": 0.845,
-   "n": 58
+   "hit": 0.783,
+   "n": 92
   },
   {
    "from": 0.8,
    "said": 0.849,
-   "hit": 0.934,
-   "n": 76
+   "hit": 0.89,
+   "n": 118
   },
   {
    "from": 0.9,
-   "said": 0.946,
-   "hit": 0.988,
-   "n": 81
+   "said": 0.948,
+   "hit": 0.927,
+   "n": 137
   }
  ],
  "biggest_misses": [
+  {
+   "name": "Samaje Perine",
+   "pos": "RB",
+   "team": "CIN",
+   "said": 7.3,
+   "got": 34.6
+  },
   {
    "name": "Pat Bryant",
    "pos": "WR",
@@ -78,6 +85,20 @@
    "team": "GB",
    "said": 7.2,
    "got": 25.5
+  },
+  {
+   "name": "Antonio Williams",
+   "pos": "WR",
+   "team": "WAS",
+   "said": 9.0,
+   "got": 24.3
+  },
+  {
+   "name": "Jacory Croskey-Merritt",
+   "pos": "RB",
+   "team": "WAS",
+   "said": 10.0,
+   "got": 24.2
   },
   {
    "name": "Khalil Shakir",
@@ -115,6 +136,20 @@
    "got": 18.1
   },
   {
+   "name": "Tee Higgins",
+   "pos": "WR",
+   "team": "CIN",
+   "said": 16.7,
+   "got": 7.3
+  },
+  {
+   "name": "Tyler Warren",
+   "pos": "TE",
+   "team": "IND",
+   "said": 12.1,
+   "got": 21.3
+  },
+  {
    "name": "Matthew Stafford",
    "pos": "QB",
    "team": "LA",
@@ -122,53 +157,18 @@
    "got": 5.6
   },
   {
-   "name": "Jonah Coleman",
-   "pos": "RB",
-   "team": "DEN",
-   "said": 15.1,
-   "got": 8.2
-  },
-  {
-   "name": "Luther Burden III",
+   "name": "Stefon Diggs",
    "pos": "WR",
-   "team": "CHI",
-   "said": 11.8,
-   "got": 5.2
+   "team": "WAS",
+   "said": 9.8,
+   "got": 1.7
   },
   {
-   "name": "Josh Jacobs",
-   "pos": "RB",
-   "team": "GB",
-   "said": 12.1,
-   "got": 5.6
-  },
-  {
-   "name": "Jonnu Smith",
-   "pos": "TE",
-   "team": "GB",
-   "said": 2.8,
-   "got": 8.5
-  },
-  {
-   "name": "James Cook",
-   "pos": "RB",
-   "team": "BUF",
-   "said": 18.8,
-   "got": 13.6
-  },
-  {
-   "name": "Evan Engram",
-   "pos": "TE",
-   "team": "DEN",
-   "said": 5.1,
-   "got": 0.0
-  },
-  {
-   "name": "Keon Coleman",
+   "name": "Ja'Marr Chase",
    "pos": "WR",
-   "team": "BUF",
-   "said": 7.3,
-   "got": 2.2
+   "team": "CIN",
+   "said": 21.4,
+   "got": 14.0
   }
  ]
 }
