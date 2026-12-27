@@ -13,6 +13,9 @@ from betting import american_odds, decimal_odds
 
 PLAYABLE = ("DraftKings", "FanDuel", "BetMGM", "Caesars", "BetRivers", "Fanatics",
             "ESPN BET", "Hard Rock Bet", "Bally Bet")
+# How often value.ideas hit on past games, and how many (research/exp_parlays.py).
+REPLAY = {True: {2: (.288, 3130), 3: (.199, 3130), 4: (.141, 3123)},
+          False: {2: (.473, 3132), 3: (.338, 3130), 4: (.246, 3083)}}
 PAYOUTS = (200, 300, 400, 500, 750, 1000, 1500, 2000, 3000)
 
 
@@ -58,6 +61,37 @@ def _parlay(parlay, number):
         st.caption(chance + f'Average return on \\$10: {_money(parlay["value"])}.')
 
 
+def _idea(idea, number):
+    st.markdown(f'**{number}. Hits about 1 time in {1 / idea["chance"]:.0f}** '
+                f'({idea["chance"]:.0%}) · worth it if \\$10 pays \\${10 / idea["chance"]:.0f} or more')
+    for leg in idea["legs"]:
+        usual = f' (his average alone says {leg["usual"]:.0%})' if leg["usual"] is not None else ""
+        why = f'  \n  {leg["why"]}' if leg["why"] else ""
+        st.markdown(f'- {leg["player"]} ({leg["team"]}) · {leg["bet"]} · **{leg["chance"]:.0%}**{usual}{why}')
+
+
+def _ideas(latest, chosen):
+    """Parlays from the matchups alone, for Kalshi or anywhere the app has no prices."""
+    st.markdown("##### Parlay ideas from the matchups")
+    if not any("usual" in item for p in latest["players"] for item in p["markets"].values()):
+        st.info("Ideas show up after the model's next run on GitHub.")
+        return
+    ids = [g["id"] for g in latest["games"] if _game(g) in chosen]
+    legs = st.select_slider("Number of legs", (2, 3, 4), value=3, key="idea_legs")
+    touchdown = st.toggle("Include a touchdown bet", value=True, key="idea_td")
+    found = value.ideas(latest, ids, legs, touchdown)
+    if not found:
+        st.info("There aren't enough good matchup bets in these games. Try more games or fewer legs.")
+        return
+    for number, idea in enumerate(found, start=1):
+        _idea(idea, number)
+    said, count = REPLAY[touchdown][legs]
+    st.caption(
+        f'{legs}-leg ideas built this way hit {said:.0%} of the time in a replay of {count:,} '
+        "single-game ideas from 2022 to 2026. All overs, no odds credits used. Compare the total payout with the one "
+        "shown: if your app pays less, skip it.")
+
+
 def _weight(graded):
     """Measured from graded lines once there are enough, otherwise the default."""
     measured = graded.get("weight")
@@ -88,6 +122,9 @@ def render(api_key, api_get, bookmakers, scan):
         "Games", list(labels), format_func=labels.get, key="value_games",
         default=[_game(g) for g in games if g["kickoff"][:10] == first_day][:4])
     matchups_tab.out_picker("bets")
+    if chosen:
+        _ideas(latest, chosen)
+    st.markdown("##### Compare sportsbook prices")
     events = [e for e in scan["props"].values() if dfs.event_game(e) in chosen]
     loaded = {dfs.event_game(e) for e in events if dfs_tab._has_props(e)}
     if api_key:

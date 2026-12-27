@@ -80,6 +80,29 @@ Fitted on 2021-24 and tested on pairs from 2025-26, the links beat multiplying t
 two chances (log loss .5845 against .5865). For a quarterback and his receiver both
 going over, multiplying said 31%, the links said 36%, and it happened 34% of the time.
 
+## Parlays without prices
+
+`research/exp_parlays.py` replays the app's own parlay ideas on every game from 2022 to
+2026, with chances that only know earlier seasons. Each leg is a mark the model gives
+58-78%, and legs where the model is furthest above the player's season average come first.
+
+| Legs | With a touchdown: said, hit | Without: said, hit |
+|---|---|---|
+| 2 | 27.6%, 28.8% | 46.3%, 47.3% |
+| 3 | 18.9%, 19.9% | 31.7%, 33.8% |
+| 4 | 13.0%, 14.1% | 21.8%, 24.6% |
+
+Each cell covers about 3,100 parlays. Four-leg ideas with a touchdown most often win
+exactly three legs (38% of the time).
+
+For yards and catches, where a season average alone gave these legs 54-59%, the model
+said 68-69% and 67-70% hit. That beats a season average, not a sportsbook.
+
+Looked at after the first six live games and left out, because they didn't help on past
+seasons: correcting each player, team or position for its own recent misses, and adding
+the spread, roof and exact wind to kicker projections or the opposing quarterback and
+pass rush to defense projections (gains within the noise).
+
 ## Limits
 
 - Not yet tested against sportsbook lines, which already use most of this. A likely

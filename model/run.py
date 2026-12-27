@@ -15,6 +15,7 @@ import os
 import numpy as np
 import pandas as pd
 
+import value
 from model import data, features, predict, prices
 
 UNITS = {"rec": "catches", "ry": "receiving yards", "ruy": "rushing yards",
@@ -23,6 +24,8 @@ CURVES = {"ry": range(5, 176, 5), "ruy": range(5, 176, 5), "py": range(120, 381,
 REGULAR = .3             # share of snaps that makes a questionable player worth a second look
 MOST_DOUBTS = 3          # per team
 CHANGED = .07            # smallest change worth showing when a teammate sits
+SETTLED = 4              # games before a season average means much
+PARLAY_SIZES = (2, 3, 4)  # one of each is saved per game, to be graded
 BUCKETS = (.5, .6, .7, .8, .9, 1.01)
 
 
@@ -182,6 +185,16 @@ def outlook(market, row, means, results):
     return item
 
 
+def usual(tested, market, row, steps):
+    """The chance of each mark going by the player's season average alone."""
+    average = f"{market}_season"
+    if market not in value.ENOUGH or not row[average] > 0 or row.season_games < SETTLED:
+        return None
+    past = tested[(tested[average] > 0) & (tested.season_games >= SETTLED)]
+    return {str(step): round(predict.chance(past[average].values, past[market].values,
+                                            row[average], step), 3) for step in steps}
+
+
 def add_changes(players, alternatives):
     """Attach the numbers that change when a questionable teammate sits."""
     for (sitter, pid), other in alternatives.items():
@@ -213,7 +226,9 @@ def build(world):
             elif market == "dk":
                 entry["dk"] = item
             else:
-                entry["markets"][market] = {**item, "why": reasons(row, market, effects.loc[index])}
+                average = usual(tested, market, row, predict.MARKETS[market]["steps"])
+                entry["markets"][market] = {**item, "why": reasons(row, market, effects.loc[index]),
+                                            **({"usual": average} if average else {})}
             if row.pid in world["plays"]:
                 entry["plays"] = .40 if row.pos == "QB" else world["plays"][row.pid]
         if market != "dk":
@@ -280,6 +295,26 @@ def saved_prices(folder, latest):
     return found
 
 
+def saved_parlays(latest, game):
+    """The parlays the app would suggest for one game, to be graded later."""
+    return [{"chance": round(found["chance"], 3),
+             "legs": [{"id": leg["id"], "name": leg["player"], "market": leg["market"],
+                       "bet": leg["bet"], "step": float(leg["step"])} for leg in found["legs"]]}
+            for size in PARLAY_SIZES for found in value.ideas(latest, [game], size, limit=1)]
+
+
+def grade_parlays(done):
+    """How often saved parlays hit, by size, and the latest ones leg by leg."""
+    sizes = [{"legs": size, "n": len(part), "hit": sum(all(p["hits"]) for p in part),
+              "expected": round(sum(p["chance"] for p in part), 1)}
+             for size in PARLAY_SIZES if (part := [p for p in done if len(p["hits"]) == size])]
+    latest = [{"game": p["game"], "chance": p["chance"],
+               "legs": [{"name": leg["name"], "bet": leg["bet"], "hit": hit}
+                        for leg, hit in zip(p["legs"], p["hits"])]}
+              for p in done[-12:] if len(p["legs"]) == max(PARLAY_SIZES)]
+    return {"sizes": sizes, "latest": latest}
+
+
 def save_history(folder, latest, market_prices=None):
     """Keep the newest prediction for each game, and freeze it at kickoff."""
     os.makedirs(os.path.join(folder, "history"), exist_ok=True)
@@ -292,7 +327,8 @@ def save_history(folder, latest, market_prices=None):
                 new = saved["games"][game["id"]] = {
                     "made": latest["made"],
                     "players": [slim(p) for p in latest["players"]
-                                if p["game"] == game["id"] and (p["markets"] or "dk" in p)]}
+                                if p["game"] == game["id"] and (p["markets"] or "dk" in p)],
+                    "parlays": saved_parlays(latest, game["id"])}
                 price = (market_prices or {}).get(game["id"]) or old.get("prices")
                 if price:
                     new["prices"] = price
@@ -303,7 +339,7 @@ def grade(folder, history):
     """Score every saved prediction whose game has been played."""
     actual = history.set_index(["game_id", "pid"])
     finished = set(history.game_id)
-    points, picks, absent, lines, bets = [], [], 0, [], []
+    points, picks, absent, lines, bets, parlays = [], [], 0, [], [], []
     where = os.path.join(folder, "history")
     for name in sorted(os.listdir(where)) if os.path.isdir(where) else []:
         for game_id, saved in read(os.path.join(where, name))["games"].items():
@@ -317,6 +353,11 @@ def grade(folder, history):
                                    > (item["line"] or 0))
                         target.append((item["market"], item["books"], item["model"], hit)
                                       if target is lines else (item["odds"], item["chance"], hit))
+            for parlay in saved.get("parlays", []):  # one with a player who sat out is void
+                if all((game_id, leg["id"]) in actual.index for leg in parlay["legs"]):
+                    parlays.append({**parlay, "game": game_id, "hits": [
+                        bool(actual.loc[(game_id, leg["id"]), leg["market"]] >= leg["step"])
+                        for leg in parlay["legs"]]})
             for player in saved["players"]:
                 key = (game_id, player["id"])
                 if key not in actual.index:
@@ -348,6 +389,8 @@ def grade(folder, history):
         out["biggest_misses"] = (last.sort_values("miss", key=abs, ascending=False).head(15)
                                  [["name", "pos", "team", "said", "got"]].to_dict("records"))
         out["chances"] = bucketed(pd.DataFrame(picks, columns=["said", "hit"]))
+    if parlays:
+        out["parlays"] = grade_parlays(parlays)
     if lines or bets:
         out["prices"] = prices.grade(lines, bets)
     write(os.path.join(folder, "results.json"), out, indent=1)

@@ -182,5 +182,31 @@ class PriceTests(unittest.TestCase):
         self.assertAlmostEqual(results[:2].mean(), results[2:].mean())
 
 
+class IdeaTests(unittest.TestCase):
+    def latest(self):
+        def player(pid, chance, usual, td, **more):
+            return {"id": pid, "name": pid, "pos": "WR", "team": "BUF", "game": "g1", "markets": {
+                "rec": {"mean": 5.0, "chance": {"3": .9, "4": chance, "6": .3},
+                        "usual": {"3": .8, "4": usual, "6": .2}, "why": ["x"]},
+                "td": {"mean": .4, "chance": {"1": td}, "why": []}}, **more}
+        return {"players": [player("a", .68, .40, .30), player("b", .70, .69, .50),
+                            player("c", .66, .55, .20), player("d", .67, .30, .60, plays=.7),
+                            player("e", .69, .60, .10), player("f", .95, .10, .10)]}
+
+    def test_best_matchups_come_first(self):
+        found = value.ideas(self.latest(), ["g1"], 3, True)
+        self.assertEqual([leg["id"] for leg in found[0]["legs"]], ["b", "a", "c"])   # scorer, then help
+        self.assertEqual([leg["bet"] for leg in found[0]["legs"]][:2], ["Anytime touchdown", "4+ catches"])
+        self.assertAlmostEqual(found[0]["chance"], .50 * .68 * .66, delta=.02)
+        used = [(leg["id"], leg["market"]) for idea in found for leg in idea["legs"]]
+        self.assertEqual(len(used), len(set(used)))
+        self.assertNotIn("d", {pid for pid, _ in used})                              # might not play
+
+    def test_ideas_need_enough_legs(self):
+        self.assertEqual(value.ideas(self.latest(), ["g2"], 2, True), [])
+        self.assertEqual(value.ideas(self.latest(), ["g1"], 5, False), [])
+        self.assertEqual(len(value.ideas(self.latest(), ["g1"], 4, False)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -187,6 +187,68 @@ def joint_chance(legs):
     return total
 
 
+# Legs for a parlay made without prices: likely, but not so likely that they pay
+# nothing, and only marks for players who have a real role.
+LIKELY, AIM = (.58, .78), .68
+ENOUGH = {"rec": 2.0, "ry": 20.0, "ruy": 20.0, "py": 150.0}
+
+
+def matchup_legs(latest, games):
+    """One leg per player and stat, where this matchup helps him most first.
+
+    "Helps" is the model's chance minus what his season average alone would
+    give. Players who might not play are left out.
+    """
+    def because(player, market, item):
+        """The top reason in his favour, or else the part of his role that fits the bet."""
+        helps = [reason for reason in item.get("why", []) if "(+" in reason]
+        runs = market == "ruy" or (market == "td" and player["pos"] == "RB")
+        fits = [line for line in player.get("role", []) if ("carries" if runs else "targets") in line]
+        return (helps + fits + [""])[0]
+
+    legs, scorers = [], []
+    for player in latest["players"]:
+        if player["game"] not in games or player.get("plays") is not None:
+            continue
+        shared = {k: player[k] for k in ("id", "pos", "team", "game")}
+        shared.update(player=player["name"], side="over")
+        for market, item in player["markets"].items():
+            if market == "td":
+                scorers.append({**shared, "market": market, "step": "1", "bet": "Anytime touchdown",
+                                "chance": item["chance"]["1"], "usual": None,
+                                "why": because(player, market, item)})
+            usual = item.get("usual")
+            if not usual or item["mean"] < ENOUGH.get(market, math.inf):
+                continue
+            marks = [(abs(chance - AIM), step) for step, chance in item["chance"].items()
+                     if LIKELY[0] <= chance <= LIKELY[1]]
+            if marks:
+                step = min(marks)[1]
+                legs.append({**shared, "market": market, "step": step,
+                             "bet": f"{step}+ {WORDS[market]}", "chance": item["chance"][step],
+                             "usual": usual[step], "why": because(player, market, item)})
+    return (sorted(legs, key=lambda leg: leg["usual"] - leg["chance"]),
+            sorted(scorers, key=lambda leg: -leg["chance"]))
+
+
+def ideas(latest, games, legs=3, touchdown=True, limit=3):
+    """Parlays from the matchups alone, no prices needed. No bet appears twice."""
+    pool, scorers = matchup_legs(latest, set(games))
+    found = []
+    while len(found) < limit:
+        chosen = scorers[:1] if touchdown else []
+        for leg in pool:
+            if len(chosen) < legs and leg["id"] not in {c["id"] for c in chosen}:
+                chosen = chosen + [leg]
+        if len(chosen) < legs or (touchdown and not scorers):
+            break
+        chance = joint_chance(chosen)
+        found.append({"legs": chosen, "chance": chance, "fair": american_odds(1 / chance)})
+        pool = [leg for leg in pool if leg not in chosen]
+        scorers = [leg for leg in scorers if leg not in chosen]
+    return found
+
+
 def _worth_using(row):
     """Skip clearly overpriced legs. Touchdown prices carry a bigger cut."""
     return not row["far_apart"] and row["value"] >= (-.16 if row["market"] == "td" else -.06)

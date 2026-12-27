@@ -130,6 +130,25 @@ class ModelTests(unittest.TestCase):
         ladder = [predict.chance(means, results, 4.0, step) for step in range(1, 9)]
         self.assertEqual(ladder, sorted(ladder, reverse=True))
 
+    def test_parlays_are_saved_and_graded(self):
+        def player(pid, chance):
+            item = {"mean": 5.0, "chance": {"4": chance}, "usual": {"4": .5}, "why": []}
+            return {**saved_player(pid, pid), "markets": {
+                "rec": item, "td": {"mean": .4, "chance": {"1": chance - .3}, "why": []}}}
+        with tempfile.TemporaryDirectory() as folder:
+            run.save_history(folder, {"season": 2026, "made": "now", "games": [{"id": "g1", "week": 16}],
+                                      "players": [player("a", .75), player("b", .70), player("c", .65)]})
+            saved = json.load(open(os.path.join(folder, "history", "2026_16.json")))["games"]["g1"]
+            self.assertEqual([len(p["legs"]) for p in saved["parlays"]], [2, 3])
+            self.assertNotIn("usual", saved["players"][0]["markets"]["rec"])
+            rows = [{"game_id": "g1", "pid": pid, "dk": 9.0, "rec": rec, "td": td}
+                    for pid, rec, td in (("a", 1.0, 1.0), ("b", 4.0, 0.0), ("c", 3.0, 0.0))]
+            sizes = run.grade(folder, pd.DataFrame(rows))["parlays"]["sizes"]
+            self.assertEqual([(row["legs"], row["n"], row["hit"]) for row in sizes], [(2, 1, 1), (3, 1, 0)])
+            # Someone sat out, so his parlay is void.
+            sizes = run.grade(folder, pd.DataFrame(rows[:2])).get("parlays", {}).get("sizes", [])
+            self.assertEqual([row["legs"] for row in sizes], [2])
+
     def test_history_freezes_and_grades(self):
         with tempfile.TemporaryDirectory() as folder:
             games = [{"id": "g1", "week": 16}, {"id": "g2", "week": 16}]
