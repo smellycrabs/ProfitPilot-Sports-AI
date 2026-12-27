@@ -19,6 +19,9 @@ FIRST_SEASON = 2018
 POSITIONS = {"QB": "QB", "RB": "RB", "FB": "RB", "HB": "RB", "WR": "WR", "TE": "TE"}
 SAME_TEAM = {"LAR": "LA", "JAC": "JAX", "OAK": "LV", "SD": "LAC", "STL": "LA"}
 OUT = {"Out", "Doubtful"}
+# Regulars listed as questionable, 2021-26 (1,636 cases): how often they played,
+# by their last practice. Quarterbacks played 40% of the time (188 cases).
+PLAYS_IF_QUESTIONABLE = {"Full": .87, "Limited": .71, "Did Not": .45}
 PBP = ["play_id", "game_id", "posteam", "defteam", "rush", "qb_dropback", "pass_attempt",
        "complete_pass", "sack", "air_yards", "epa", "pass_oe", "receiver_player_id",
        "rusher_player_id", "passer_player_id", "receiving_yards", "rushing_yards",
@@ -67,6 +70,8 @@ def load(folder, season):
         "stats": table("stats_player/stats_player_week_{}.parquet"),
         "injuries": table("injuries/injuries_{}.parquet", latest_only=True),
         "rosters": table("weekly_rosters/roster_weekly_{}.parquet", latest_only=True),
+        "depth": table("depth_charts/depth_charts_{}.parquet",
+                       ["dt", "team", "gsis_id", "pos_abb", "pos_rank"], latest_only=True),
         "players": pd.read_parquet(fetch("players/players.parquet", folder, fresh=True)),
     }
 
@@ -279,7 +284,30 @@ def availability(raw, week_of, extra_out=()):
     return unavailable, team, status
 
 
-def upcoming_players(history, ahead, view, unavailable, team_of):
+def play_chances(raw, status, week_of):
+    """How often questionable players with the same final practice have played."""
+    reports = raw["injuries"]
+    if not len(reports):
+        return {}
+    reports = reports.assign(team=reports.team.replace(SAME_TEAM))
+    reports = reports[reports.week == reports.team.map(week_of)]
+    practice = reports.set_index("gsis_id").practice_status.fillna("").to_dict()
+    return {pid: next((chance for start, chance in PLAYS_IF_QUESTIONABLE.items()
+                       if practice.get(pid, "").startswith(start)), .70)
+            for pid, value in status.items() if value == "Questionable"}
+
+
+def named_starters(depth, unavailable):
+    """{team: quarterback} from the newest depth charts, skipping anyone who is out."""
+    if not len(depth):
+        return {}
+    charts = depth[depth.pos_abb == "QB"].assign(team=depth.team.replace(SAME_TEAM))
+    charts = charts[charts["dt"] == charts.groupby("team")["dt"].transform("max")]
+    charts = charts[charts.gsis_id.notna() & ~charts.gsis_id.isin(unavailable)]
+    return charts.sort_values("pos_rank").drop_duplicates("team").set_index("team").gsis_id.to_dict()
+
+
+def upcoming_players(history, ahead, view, unavailable, team_of, depth=None):
     """Blank rows for everyone who has recently played and is expected to be active."""
     season = view.season.max()
     recent = history[history.season == season].sort_values("gameday")
@@ -288,11 +316,15 @@ def upcoming_players(history, ahead, view, unavailable, team_of):
     last = last[last.team.notna() & ~last.pid.isin(unavailable)]
     rows = view[view.game_id.isin(ahead.game_id)]
     out = last[["pid", "pos", "team"]].merge(rows, on="team")
-    # One starter per team: the healthy quarterback with the most recent start.
+    # One starter per team: the depth chart's first healthy quarterback. Without a
+    # chart, the one with the most recent start. A named starter who hasn't played
+    # this season gets no row, which is better than using the man he replaced.
     starts = recent[(recent.pos == "QB") & (recent.att >= 10)].drop_duplicates("pid", keep="last")
     start_date = out.pid.map(starts.set_index("pid").gameday).fillna("")
     order = out.assign(start=start_date)[out.pos == "QB"].sort_values("start")
-    starters = set(order.drop_duplicates("team", keep="last").pid)
+    named = named_starters(depth, unavailable) if depth is not None else {}
+    last_start = order.drop_duplicates("team", keep="last").set_index("team").pid.to_dict()
+    starters = set({**last_start, **named}.values())
     return out[(out.pos != "QB") | out.pid.isin(starters)]
 
 

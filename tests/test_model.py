@@ -11,7 +11,7 @@ import matchups_tab
 from test_dfs import salary_csv
 
 try:
-    from model import predict, run
+    from model import data, predict, run
 except ImportError:                                  # the app doesn't need LightGBM
     predict = run = None
 
@@ -67,6 +67,60 @@ class LineupTests(unittest.TestCase):
 
 
 @unittest.skipIf(run is None, "model requirements are not installed")
+class InjuryTests(unittest.TestCase):
+    def output(self):
+        def item(mean):
+            return {"mean": mean, "chance": {"40": .5}, "why": ["x"]}
+        return {"players": [
+            {"id": "starter", "name": "Starter", "team": "CIN", "markets": {"ruy": item(60)},
+             "dk": {"mean": 15, "sd": 8}},
+            {"id": "backup", "name": "Backup", "team": "CIN", "markets": {"ruy": item(28)},
+             "dk": {"mean": 7, "sd": 6}, "without": {
+                 "starter": {"ruy": {"mean": 55, "chance": {"40": .7}}, "dk": {"mean": 13, "sd": 7}},
+                 "other": {"ruy": {"mean": 31, "chance": {"40": .52}}}}},
+            {"id": "rival", "name": "Rival", "team": "IND", "markets": {"ruy": item(50)}}],
+            "unavailable": []}
+
+    def test_ruling_a_player_out_moves_his_work(self):
+        original = self.output()
+        changed = matchups_tab.without(original, ["starter", "other"])
+        self.assertEqual([p["id"] for p in changed["players"]], ["backup", "rival"])
+        backup = changed["players"][0]
+        self.assertEqual((backup["markets"]["ruy"]["mean"], backup["dk"]["mean"]), (55, 13))
+        self.assertEqual(changed["unavailable"][0]["why"], "Ruled out")
+        self.assertEqual(original, self.output())            # the cached copy is untouched
+        self.assertIs(matchups_tab.without(original, []), original)
+
+    def test_only_real_changes_are_saved(self):
+        players = {"b": {"markets": {"ruy": {"mean": 28}, "rec": {"mean": 2.0}}, "dk": {"mean": 7}}}
+        run.add_changes(players, {("s", "b"): {
+            "ruy": {"mean": 55}, "rec": {"mean": 2.05}, "td": {"mean": .5}, "dk": {"mean": 7.1}}})
+        self.assertEqual(set(players["b"]["without"]["s"]), {"ruy", "td"})
+
+    def test_play_chances_follow_practice(self):
+        raw = {"injuries": pd.DataFrame({
+            "gsis_id": ["a", "b", "c", "a"], "team": "CIN", "week": [16, 16, 16, 15],
+            "practice_status": ["Full Participation in Practice", None,
+                                "Did Not Participate In Practice", "Limited Participation in Practice"]})}
+        status = {"a": "Questionable", "b": "Questionable", "c": "Out"}
+        self.assertEqual(data.play_chances(raw, status, {"CIN": 16}), {"a": .87, "b": .70})
+
+    def test_depth_chart_names_the_starter(self):
+        depth = pd.DataFrame([
+            ("2026-12-20", "ATL", "old", "QB", 1), ("2026-12-27", "ATL", "new", "QB", 1),
+            ("2026-12-27", "ATL", "old", "QB", 2), ("2026-12-27", "NO", "hurt", "QB", 1),
+            ("2026-12-27", "NO", "next", "QB", 2), ("2026-12-27", "NO", "back", "RB", 1)],
+            columns=["dt", "team", "gsis_id", "pos_abb", "pos_rank"])
+        self.assertEqual(data.named_starters(depth, {"hurt"}), {"ATL": "new", "NO": "next"})
+        self.assertEqual(data.named_starters(pd.DataFrame(), set()), {})
+
+    def test_high_passing_signal_is_only_for_big_favorites(self):
+        rows = pd.DataFrame({"favoured_by": [9.5, 3.0, 9.5]})
+        predict._set_base(rows, np.array([300.0, 300.0, 240.0]), "py")
+        self.assertAlmostEqual(rows.easy_win[0], 35 / 300)
+        self.assertEqual(list(rows.easy_win[1:]), [0, 0])
+
+
 class ModelTests(unittest.TestCase):
     def test_chance_matches_similar_games(self):
         rng = np.random.default_rng(0)

@@ -20,12 +20,68 @@ def _read(name):
     return response.json()
 
 
-def latest():
-    """The newest predictions, or None when they can't be loaded."""
+def _newest():
     try:
         return _read("latest.json")
     except Exception:
         return None
+
+
+def without(output, absent):
+    """Predictions once these players (ids) are ruled out.
+
+    The model saves a second set of numbers for the teammates of each
+    questionable regular. This swaps them in and drops the absent player.
+    """
+    absent = set(absent)
+    if not output or not absent:
+        return output
+    players, gone = [], []
+    for player in output["players"]:
+        if player["id"] in absent:
+            gone.append({"name": player["name"], "team": player["team"], "why": "Ruled out"})
+            continue
+        player = {**player, "markets": dict(player["markets"])}
+        moved = {}
+        for sitter in absent & set(player.get("without", {})):
+            for market, item in player["without"][sitter].items():
+                now = player.get("dk") if market == "dk" else player["markets"].get(market)
+                change = abs(item["mean"] - (now["mean"] if now else 0))
+                if market not in moved or change > moved[market][0]:   # two out: biggest change
+                    moved[market] = (change, item)
+        for market, (_, item) in moved.items():
+            if market == "dk":
+                player["dk"] = item
+            else:
+                why = player["markets"].get(market, {}).get("why", [])
+                player["markets"][market] = {**item, "why": ["Updated for the teammate who is out"] + why}
+        players.append(player)
+    return {**output, "players": players, "unavailable": output["unavailable"] + gone}
+
+
+def latest():
+    """The newest predictions after any ruled-out players, or None when they can't be loaded."""
+    return without(_newest(), st.session_state.get("ruled_out", []))
+
+
+def _share(key):
+    st.session_state["ruled_out"] = st.session_state[key]
+
+
+def out_picker(place):
+    """Ask who has been ruled out. The answer is shared by every tab."""
+    output = _newest()
+    doubts = {p["id"]: p for p in (output or {}).get("players", []) if p["status"] == "Questionable"
+              and (p.get("dk", {}).get("mean", 0) >= 3 or p["pos"] == "QB")}
+    if not doubts:
+        return
+    key = f"out_{place}"
+    st.session_state[key] = [i for i in st.session_state.get("ruled_out", []) if i in doubts]
+    st.multiselect(
+        "Anyone ruled out?", list(doubts), key=key, on_change=_share, args=(key,),
+        format_func=lambda i: f'{doubts[i]["name"]} ({doubts[i]["team"]})',
+        help="Inactives come out about 90 minutes before kickoff. Pick anyone who is out and "
+             "their teammates' numbers update everywhere in the app.")
 
 
 def fair_odds(chance):
@@ -61,6 +117,10 @@ def likely(players, least, markets):
 def _player(player):
     st.markdown(f'**{player["name"]}** · {player["pos"]}, {player["team"]} vs {player["opp"]}'
                 + (f' · {player["status"]}' if player["status"] else ""))
+    if player.get("plays"):
+        st.caption(f'Players listed as questionable after a similar week of practice have played '
+                   f'{player["plays"]:.0%} of the time. His numbers assume he plays, and are '
+                   'lowered because players in that spot usually do less.')
     if "dk" in player:
         st.caption(f'{player["dk"]["mean"]:.1f} DraftKings points expected')
     for line in player["role"]:
@@ -136,6 +196,7 @@ def render():
         f'Updated {output["made"]} ET. Built from play-by-play since 2018: each player\'s role, '
         "who is out, what the defense gives up to his position, coverage, and weather."
     )
+    out_picker("matchups")
     games = output["games"]
     choice = st.selectbox("Game", range(len(games)), key="matchup_game", format_func=lambda i: (
         f'{games[i]["away"]} at {games[i]["home"]} · {games[i]["kickoff"][5:]} ET'))
@@ -160,9 +221,10 @@ def render():
 
     st.markdown("##### Why")
     if players:
-        picked = st.selectbox("Player", range(len(players)), key=f'matchup_player_{game["id"]}',
-                              format_func=lambda i: f'{players[i]["name"]} ({players[i]["team"]})')
-        _player(players[picked])
+        by_id = {p["id"]: p for p in players}
+        picked = st.selectbox("Player", list(by_id), key=f'matchup_player_{game["id"]}',
+                              format_func=lambda i: f'{by_id[i]["name"]} ({by_id[i]["team"]})')
+        _player(by_id[picked])
     out = [p for p in output["unavailable"] if p["team"] in (game["away"], game["home"])]
     if out:
         with st.expander(f"Not expected to play ({len(out)})"):

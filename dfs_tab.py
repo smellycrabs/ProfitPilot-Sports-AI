@@ -148,6 +148,7 @@ def render(api_key, api_get, bookmakers, scan):
             "Check who is inactive before you enter."
         )
 
+    matchups_tab.out_picker("lineups")
     conditions = _weather_inputs(players, games)
     events = merge_event_markets(list(scan["props"].values()) + scan["lines"])
     projected = dfs.project_players(

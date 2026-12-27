@@ -70,9 +70,12 @@ REC_TD_PER_YARD = {"RB": 0.0053, "TE": 0.0069}
 YARDS_PER_CATCH = {"RB": 7.5, "TE": 10.5}
 QB_INTERCEPTIONS = 0.7
 QB_FUMBLES_LOST = 0.2
-# Books rarely post "No" on anytime TDs, so their margin can't be measured.
-# This is an assumption, not a fitted number.
-TD_MARGIN_FACTOR = 0.85
+# Books rarely post "No" on anytime TDs, so their margin has to come from markets
+# that trade both sides. On 2026-12-25 Kalshi's midpoint was 91-96% of the
+# sportsbook's implied chance for three players: Corum 42.5 against +125,
+# Smith-Njigba 48.5 against -105, Moore 35.5 against +155. Only three prices, so
+# this is still rough. Results of saved lines will show whether it holds.
+TD_MARGIN_FACTOR = 0.935
 # DST / kicker points from the closing implied team total (2023-25, 1,632
 # team-games). DST uses the opponent's total, kickers their own team's.
 DST_FIT = (16.90, -0.483)
