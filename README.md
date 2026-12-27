@@ -98,6 +98,11 @@ credits are left. A full week is about 80 credits. The Odds API doesn't allow it
 be republished as a data product, so the public `model-data` branch gets our averaged
 chance for each line, and prices only for up to five picks a game.
 
+**Parlay ideas from the matchups** needs no odds key. It picks legs where the model likes
+a player more than his season average does, shows the chance of the whole parlay, and says
+what $10 has to pay to be worth it, so it works for Kalshi too. One idea of each size is
+saved per game before kickoff and graded afterwards under "How the model is doing".
+
 ## Matchup model
 
 The Matchups tab shows the chance of each player reaching a mark, and why. The

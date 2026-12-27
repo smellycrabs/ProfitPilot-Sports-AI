@@ -53,8 +53,10 @@ def without(output, absent):
             if market == "dk":
                 player["dk"] = item
             else:
-                why = player["markets"].get(market, {}).get("why", [])
-                player["markets"][market] = {**item, "why": ["Updated for the teammate who is out"] + why}
+                old = player["markets"].get(market, {})
+                player["markets"][market] = {
+                    **{k: old[k] for k in ("usual",) if k in old}, **item,
+                    "why": ["Updated for the teammate who is out"] + old.get("why", [])}
         players.append(player)
     return {**output, "players": players, "unavailable": output["unavailable"] + gone}
 
@@ -161,6 +163,18 @@ def _track_record(output):
         st.dataframe(pd.DataFrame([{
             "It said": f'{row["said"]:.0%}', "It happened": f'{row["hit"]:.0%}', "Checks": row["n"],
         } for row in results["chances"]]), hide_index=True, use_container_width=True)
+    parlays = results.get("parlays", {})
+    if parlays.get("sizes"):
+        st.caption("Parlay ideas saved before kickoff")
+        st.dataframe(pd.DataFrame([{
+            "Legs": row["legs"], "Parlays": row["n"], "Hit": row["hit"], "Expected": row["expected"],
+        } for row in parlays["sizes"]]), hide_index=True, use_container_width=True)
+    if parlays.get("latest"):
+        with st.expander("Latest four-leg ideas, leg by leg"):
+            for parlay in reversed(parlays["latest"]):
+                st.markdown(f'**{" at ".join(parlay["game"].split("_")[2:])}** · ' + " · ".join(
+                    f'{"✅" if leg["hit"] else "❌"} {leg["name"]} {leg["bet"][0].lower()}{leg["bet"][1:]}'
+                    for leg in parlay["legs"]))
     priced = results.get("prices", {})
     if priced.get("picks"):
         st.markdown(f'**Best-priced picks:** {priced["won"]} of {priced["picks"]} won '
