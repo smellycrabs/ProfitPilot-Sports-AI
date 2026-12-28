@@ -131,14 +131,18 @@ class ModelTests(unittest.TestCase):
         ladder = [predict.chance(means, results, 4.0, step) for step in range(1, 9)]
         self.assertEqual(ladder, sorted(ladder, reverse=True))
 
-    def test_records_only_look_back(self):
-        rows = [{"season": 2026, "week": week, "game_id": f"g{week}", "pid": pid, "opp": opp, "pos": "WR",
-                 "rec": rec, "ry": 0.0, "ruy": 0.0, "py": 0.0, "td": 0.0, "tgt": tgt, "car": 0.0, "att": 0.0}
-                for week in range(1, 9) for pid, opp, rec, tgt in (("a", "MIA", week, 8), ("b", "MIA", 1, 2))]
-        row = pd.Series({"season": 2026, "week": 7, "pid": "a", "opp": "MIA", "pos": "WR"})
-        found = Records(pd.DataFrame(rows))(row, "rec")
-        self.assertEqual(found, {"recent": [2, 3, 4, 5, 6], "trend": 1.0, "allowed": [1, 2, 3, 4, 5, 6]})
-        self.assertIsNone(Records(pd.DataFrame(rows))(row.replace({7: 4}), "rec"))    # too few games
+    def test_records_look_back_at_the_same_spot(self):
+        rows = pd.DataFrame([
+            {"season": 2026, "week": week, "game_id": f"g{week}", "team": "BUF", "pid": pid, "opp": "MIA",
+             "pos": "WR", "rec": np.nan if week == 8 else rec, "ry": 0.0, "ruy": 0.0, "py": 0.0, "td": 0.0,
+             "tgt": tgt, "car": 0.0, "att": 0.0, "tgt_share_now": tgt / 10, "car_share_now": 0.0}
+            for week in range(1, 9) for pid, rec, tgt in (("first", week, 8), ("second", 1, 2))])
+        records, ahead = Records(rows), rows[rows.week == 8].set_index("pid", drop=False)
+        self.assertEqual(records(ahead.loc["first"], "rec"),
+                         {"recent": [3, 4, 5, 6, 7], "trend": 1.0, "allowed": [1, 2, 3, 4, 5, 6, 7], "snaps": None})
+        self.assertEqual(records(ahead.loc["second"], "rec")["allowed"], [1] * 7)
+        early = rows[(rows.week == 4) & (rows.pid == "first")].iloc[0]
+        self.assertIsNone(records(early, "rec"))                  # too few games
 
     def test_parlays_are_saved_and_graded(self):
         def player(pid, chance):

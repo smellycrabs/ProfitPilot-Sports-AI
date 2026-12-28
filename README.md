@@ -98,12 +98,23 @@ credits are left. A full week is about 80 credits. The Odds API doesn't allow it
 be republished as a data product, so the public `model-data` branch gets our averaged
 chance for each line, and prices only for up to five picks a game.
 
-**Parlay ideas from the matchups** needs no odds key. It picks legs where the model likes
-a player more than his season average does, shows the chance of the whole parlay, and says
-what $10 has to pay to be worth it, so it works for Kalshi too. It leaves out yardage and
-catch bets with a warning sign: not done in most of his last 5 games, a falling workload,
-or a defense that rarely allows it. One idea of each size is
-saved per game before kickoff and graded afterwards under "How the model is doing".
+**Kalshi picks** needs no odds key. It reads Kalshi's live prices for passing, rushing and
+receiving yards, catches and touchdowns, and shows the bets the matchup model likes more
+than the price does, inside the price range you choose. Each one shows its chance, its
+average return after Kalshi's fee, and what a ticket has to pay to be worth it. If prices
+can't be loaded, the picks come from the matchups alone.
+
+Yardage and catch bets are left out with any warning sign: not done in most of his last 5
+games, a falling workload, a part-time role last game, or players in his spot rarely doing
+it against this defense. No player is in two tickets, so one bad game sinks one of them.
+
+The **Kalshi check** job (`.github/workflows/kalshi.yml`, Tuesdays or by hand) compares the
+model with Kalshi's prices from half an hour before every kickoff this season. The result
+is shown above the picks, whether it's good or bad. Only totals are saved. Kalshi's data is
+public, but using it means accepting its developer agreement.
+
+One matchup-only idea of each size is saved per game before kickoff and graded afterwards
+under "How the model is doing".
 
 ## Matchup model
 

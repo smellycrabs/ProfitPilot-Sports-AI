@@ -166,7 +166,7 @@ def assemble(folder, extra_out=(), weather_by_game=None):
     table = pd.concat([table, *extra], ignore_index=True)
     return {"now": now, "season": season, "ahead": ahead, "table": table, "history": history,
             "names": people.display_name, "status": status, "out": out, "team_of": team_of,
-            "weather": known_weather, "rosters": raw["rosters"],
+            "schedule": data.schedule(raw["games"], season), "weather": known_weather, "rosters": raw["rosters"],
             "plays": data.play_chances(raw, status, week_of)}
 
 
