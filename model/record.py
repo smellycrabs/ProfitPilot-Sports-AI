@@ -8,6 +8,8 @@ The model already weighs both. They are kept separately so that a bet can be
 checked against them, and so the app can show them.
 """
 
+import pandas as pd
+
 WORK = {"rec": "tgt", "ry": "tgt", "ruy": "car", "py": "att", "td": "work"}
 RECENT = 5
 ENOUGH = 5               # games a defense needs before its record counts
@@ -56,7 +58,8 @@ class Records:
         allowed = [round(float(value)) for week, value in zip(weeks, allowed) if week < row.week]
         if mine is None or len(mine) < RECENT or len(allowed) < ENOUGH:
             return None
-        work = mine[WORK[market]].fillna(0)
+        work, snaps = mine[WORK[market]].fillna(0), row.get("last_snaps")
         return {"recent": [round(float(value)) for value in mine[market].fillna(0).tail(RECENT)],
                 "trend": round(float(work.tail(3).mean() / max(work.mean(), .1)), 2),
-                "allowed": allowed}
+                "allowed": allowed,
+                "snaps": None if row.pos == "QB" or pd.isna(snaps) else round(float(snaps), 2)}

@@ -88,17 +88,18 @@ going over, multiplying said 31%, the links said 36%, and it happened 34% of the
 
 A yardage or catch leg is left out if the player reached the mark in fewer than 3 of his
 last 5 games, if his last three games of targets, carries or passes are more than 15%
-below his season's, or if players in his spot have reached the mark against this defense
-in under half its games. His spot is his place among available teammates at his position
+below his season's, if he played under 55% of the snaps last game, or if players in his
+spot have reached the mark against this defense in under half its games. His spot is his place among available teammates at his position
 by share of targets or carries, so a second receiver is compared with second receivers.
+A player is only in one idea per game.
 
 | Legs | With a touchdown: said, hit | Hit without the screen | No touchdown: said, hit | Hit without the screen |
 |---|---|---|---|---|
-| 2 | 28.2%, 30.0% | 28.8% | 48.1%, 51.5% | 47.3% |
-| 3 | 19.7%, 22.0% | 19.9% | 33.5%, 38.1% | 33.8% |
-| 4 | 14.1%, 17.1% | 14.1% | 23.5%, 28.3% | 24.6% |
+| 2 | 28.0%, 30.0% | 28.8% | 48.5%, 51.3% | 47.3% |
+| 3 | 20.8%, 24.6% | 19.9% | 34.1%, 38.1% | 33.8% |
+| 4 | 15.9%, 20.5% | 14.1% | 24.2%, 29.6% | 24.6% |
 
-Each cell covers 1,800 to 3,100 parlays. Some of the gain comes from picking likelier legs:
+Each cell covers 950 to 3,100 parlays. Some of the gain comes from picking likelier legs:
 the model already weighs form, workload and the defense. On 31,768 past bets
 (checked against the lead player at the position), those with two warning signs hit 60%
 and the model said 60%. Touchdown legs show
@@ -110,8 +111,25 @@ The record against his own spot adds a little. Over 44,894 past bets the model g
 50-80%, those where it was 65% or better hit 71% (68% said). Where it was 35% or worse
 they hit 60% (61% said).
 
-For yards and catches, where a season average alone gave these legs 62-64%, the model
-said 69-70% and 70-73% hit. That beats a season average, not a sportsbook.
+Among bets that pass the other checks, full-time players hit 71.2% (68.2% said, 17,464
+bets) and part-time ones 69.0% (66.7% said, 3,461 bets).
+
+For yards and catches, where a season average alone gave these legs 59-64%, the model
+said 69-70% and 70-74% hit. That beats a season average, not a sportsbook.
+
+## Against Kalshi
+
+`model/kalshi_check.py` matches settled Kalshi markets to the prediction the model would
+have made from earlier seasons only, and to Kalshi's bid and ask half an hour before
+kickoff. It reports who was closer, how much weight the model deserves, and what buying
+returned after fees. Errors treat each game as one observation, and each player and stat
+counts once.
+
+Until it has run, the only evidence is December 27: 134 marks in five games, from prices
+copied by hand that morning. The model was closer than Kalshi (log loss .659 against
+.689), but buying whenever it was above the price, once per player and stat, won 14 of 27
+at an average of 52 cents: a loss of 6% after fees, give or take 33%. That proves nothing
+either way.
 
 Looked at after the first six live games and left out, because they didn't help on past
 seasons: correcting each player, team or position for its own recent misses, and adding

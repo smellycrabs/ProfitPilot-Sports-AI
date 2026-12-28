@@ -15,6 +15,7 @@ from scipy.stats import multivariate_normal, norm
 from betting import (_book_probabilities, _event_quotes, _expit, _logit, american_odds,
                      decimal_odds, has_started)
 from dfs import event_game, normalize_name, td_chance, team_code
+from kalshi import cost
 
 MARKETS = {"player_receptions": "rec", "player_reception_yds": "ry",
            "player_rush_yds": "ruy", "player_pass_yds": "py", "player_anytime_td": "td"}
@@ -190,6 +191,7 @@ def joint_chance(legs):
 # Legs for a parlay made without prices: likely, but not so likely that they pay
 # nothing, and only marks for players who have a real role.
 LIKELY, AIM = (.58, .78), .68
+FULL_TIME = .55          # share of the team's snaps last game
 ENOUGH = {"rec": 2.0, "ry": 20.0, "ruy": 20.0, "py": 150.0}
 
 
@@ -201,7 +203,7 @@ def record(item, step):
     step = float(step)
     return {"hits": sum(result >= step for result in seen["recent"]), "games": len(seen["recent"]),
             "allowed": sum(result >= step for result in seen["allowed"]),
-            "faced": len(seen["allowed"]), "trend": seen["trend"]}
+            "faced": len(seen["allowed"]), "trend": seen["trend"], "snaps": seen.get("snaps")}
 
 
 def warnings(item, step):
@@ -212,7 +214,17 @@ def warnings(item, step):
     return [text for wrong, text in (
         (seen["hits"] < .6 * seen["games"], "hasn't done it often enough lately"),
         (seen["trend"] < .85, "his workload is falling"),
-        (seen["allowed"] < .5 * seen["faced"], "players in his spot rarely do it against this defense")) if wrong]
+        (seen["snaps"] is not None and seen["snaps"] < FULL_TIME, "he was a part-time player last game"),
+        (seen["allowed"] < .5 * seen["faced"], "players in his spot rarely do it against this defense"),
+    ) if wrong]
+
+
+def because(player, market, item):
+    """The top reason in his favour, or else the part of his role that fits the bet."""
+    helps = [reason for reason in item.get("why", []) if "(+" in reason]
+    runs = market == "ruy" or (market == "td" and player["pos"] == "RB")
+    fits = [line for line in player.get("role", []) if ("carries" if runs else "targets") in line]
+    return (helps + fits + [""])[0]
 
 
 def matchup_legs(latest, games):
@@ -222,13 +234,6 @@ def matchup_legs(latest, games):
     give. Players who might not play are left out, and so is any yardage or
     catch bet with a warning.
     """
-    def because(player, market, item):
-        """The top reason in his favour, or else the part of his role that fits the bet."""
-        helps = [reason for reason in item.get("why", []) if "(+" in reason]
-        runs = market == "ruy" or (market == "td" and player["pos"] == "RB")
-        fits = [line for line in player.get("role", []) if ("carries" if runs else "targets") in line]
-        return (helps + fits + [""])[0]
-
     legs, scorers = [], []
     for player in latest["players"]:
         if player["game"] not in games or player.get("plays") is not None:
@@ -255,9 +260,8 @@ def matchup_legs(latest, games):
             sorted(scorers, key=lambda leg: -leg["chance"]))
 
 
-def ideas(latest, games, legs=3, touchdown=True, limit=3):
-    """Parlays from the matchups alone, no prices needed. No bet appears twice."""
-    pool, scorers = matchup_legs(latest, set(games))
+def _build(pool, scorers, legs, touchdown, limit):
+    """Tickets from ranked legs. A player is used once, so one bad game sinks one ticket."""
     found = []
     while len(found) < limit:
         chosen = scorers[:1] if touchdown else []
@@ -268,8 +272,55 @@ def ideas(latest, games, legs=3, touchdown=True, limit=3):
             break
         chance = joint_chance(chosen)
         found.append({"legs": chosen, "chance": chance, "fair": american_odds(1 / chance)})
-        pool = [leg for leg in pool if leg not in chosen]
-        scorers = [leg for leg in scorers if leg not in chosen]
+        used = {leg["id"] for leg in chosen}
+        pool = [leg for leg in pool if leg["id"] not in used]
+        scorers = [leg for leg in scorers if leg["id"] not in used]
+    return found
+
+
+def ideas(latest, games, legs=3, touchdown=True, limit=3):
+    """Parlays from the matchups alone, no prices needed. No player appears twice."""
+    return _build(*matchup_legs(latest, set(games)), legs, touchdown, limit)
+
+
+def kalshi_legs(latest, games, prices, low=.40, high=.60, weight=MODEL_WEIGHT):
+    """The best mark per player and stat among those Kalshi prices in this range.
+
+    ``prices`` comes from kalshi.live. The starting point is the middle of
+    Kalshi's bid and ask, nudged toward the model. A bet needs the model on its
+    side and no warnings (touchdowns are exempt from those).
+    """
+    best = {}
+    for player in latest["players"]:
+        if player["game"] not in games or player.get("plays") is not None:
+            continue
+        for market, item in player["markets"].items():
+            for step, (bid, ask) in prices.get((player["id"], market), {}).items():
+                if not low <= ask <= high or (market == "td" and step != 1):
+                    continue
+                model, middle = model_chance(item, market, step - .5), (bid + ask) / 2
+                if model is None or model <= ask or (market != "td" and warnings(item, step)):
+                    continue
+                gap = _logit(model) - _logit(middle)
+                chance = _expit(_logit(middle) + weight * min(gap, MAX_GAP))
+                leg = {**{k: player[k] for k in ("id", "pos", "team", "game")}, "side": "over",
+                       "player": player["name"], "market": market, "step": str(step),
+                       "bet": "Anytime touchdown" if market == "td" else f"{step}+ {WORDS[market]}",
+                       "price": ask, "model": model, "chance": chance, "usual": None,
+                       "value": chance / cost(ask) - 1, "far_apart": gap > MAX_GAP,
+                       "record": record(item, step), "why": because(player, market, item)}
+                key = player["id"], market
+                if key not in best or leg["value"] > best[key]["value"]:
+                    best[key] = leg
+    return sorted(best.values(), key=lambda leg: -leg["value"])
+
+
+def kalshi_ideas(rows, legs=3, touchdown=True, limit=3):
+    """Tickets from ``kalshi_legs``, with what the leg prices multiply to."""
+    found = _build([r for r in rows if r["market"] != "td"], [r for r in rows if r["market"] == "td"],
+                   legs, touchdown, limit)
+    for ticket in found:
+        ticket["pays"] = 1 / math.prod(leg["price"] for leg in ticket["legs"])
     return found
 
 

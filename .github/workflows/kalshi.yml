@@ -1,0 +1,51 @@
+name: Kalshi check
+
+# Compares the model with Kalshi's prices from before each kickoff this season
+# and saves the totals (never the prices) to the model-data branch.
+on:
+  schedule:
+    - cron: "20 15 * 1,2,9-12 2"   # Tuesdays, after the week's last game
+  workflow_dispatch:
+    inputs:
+      older:
+        description: "Include games from more than about a month ago (slow)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: matchup-model             # both write to the same branch
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: pip install -r model/requirements.txt
+      - name: Keep past seasons between runs
+        uses: actions/cache@v4
+        with:
+          path: .model-cache
+          key: nflverse-${{ github.run_id }}
+          restore-keys: nflverse-
+      - name: Get earlier output
+        run: |
+          git fetch --depth 1 origin model-data
+          git worktree add output FETCH_HEAD
+      - run: python -m model.kalshi_check output ${{ inputs.older && '--older' || '' }}
+      - name: Save output
+        run: |
+          cd output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Kalshi check $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin HEAD:model-data

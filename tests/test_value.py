@@ -206,9 +206,9 @@ class IdeaTests(unittest.TestCase):
     def test_warning_signs_rule_a_bet_out(self):
         item = self.latest()["players"][0]["markets"]["rec"]
         self.assertEqual(value.record(item, "4"),
-                         {"hits": 4, "games": 5, "allowed": 4, "faced": 6, "trend": 1.0})
+                         {"hits": 4, "games": 5, "allowed": 4, "faced": 6, "trend": 1.0, "snaps": None})
         self.assertEqual(value.warnings(item, "4"), [])
-        for change in ({"recent": [4, 5, 2, 3, 1]}, {"trend": .7}, {"allowed": [1, 2, 3, 3, 9, 2]}):
+        for change in ({"recent": [4, 5, 2, 3, 1]}, {"trend": .7}, {"snaps": .3}, {"allowed": [1, 2, 3, 3, 9, 2]}):
             latest = self.latest()
             latest["players"][0]["markets"]["rec"]["record"].update(change)
             self.assertEqual(len(value.warnings(latest["players"][0]["markets"]["rec"], "4")), 1)

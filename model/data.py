@@ -244,6 +244,12 @@ def missing_starters(snaps, view, unavailable=None, upcoming=None):
     return result
 
 
+def schedule(games, season):
+    """This season's games with their kickoffs (Eastern)."""
+    games = games[games.season == season]
+    return games.assign(kickoff=pd.to_datetime(games.gameday + " " + games.gametime.fillna("13:00")))
+
+
 def next_games(games, now, days=8):
     """Unplayed games in the coming days, at most one per team."""
     ahead = games[games.home_score.isna()].copy()

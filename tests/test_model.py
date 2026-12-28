@@ -139,7 +139,7 @@ class ModelTests(unittest.TestCase):
             for week in range(1, 9) for pid, rec, tgt in (("first", week, 8), ("second", 1, 2))])
         records, ahead = Records(rows), rows[rows.week == 8].set_index("pid", drop=False)
         self.assertEqual(records(ahead.loc["first"], "rec"),
-                         {"recent": [3, 4, 5, 6, 7], "trend": 1.0, "allowed": [1, 2, 3, 4, 5, 6, 7]})
+                         {"recent": [3, 4, 5, 6, 7], "trend": 1.0, "allowed": [1, 2, 3, 4, 5, 6, 7], "snaps": None})
         self.assertEqual(records(ahead.loc["second"], "rec")["allowed"], [1] * 7)
         early = rows[(rows.week == 4) & (rows.pid == "first")].iloc[0]
         self.assertIsNone(records(early, "rec"))                  # too few games

@@ -7,6 +7,7 @@ import streamlit as st
 
 import dfs
 import dfs_tab
+import kalshi
 import matchups_tab
 import value
 from betting import american_odds, decimal_odds
@@ -14,8 +15,8 @@ from betting import american_odds, decimal_odds
 PLAYABLE = ("DraftKings", "FanDuel", "BetMGM", "Caesars", "BetRivers", "Fanatics",
             "ESPN BET", "Hard Rock Bet", "Bally Bet")
 # How often value.ideas hit on past games, and how many (research/exp_parlays.py).
-REPLAY = {True: {2: (.300, 2858), 3: (.220, 2740), 4: (.171, 2347)},
-          False: {2: (.515, 2769), 3: (.381, 2431), 4: (.283, 1883)}}
+REPLAY = {True: {2: (.300, 2689), 3: (.246, 1844), 4: (.205, 1139)},
+          False: {2: (.513, 2256), 3: (.381, 1427), 4: (.296, 950)}}
 PAYOUTS = (200, 300, 400, 500, 750, 1000, 1500, 2000, 3000)
 
 
@@ -82,29 +83,131 @@ def _idea(idea, number):
                     f'{_seen(leg)}{why}')
 
 
+@st.cache_data(ttl=120, show_spinner="Getting Kalshi's prices…")
+def _kalshi_prices(made, _latest):
+    return kalshi.live(_latest)
+
+
+def _kalshi_test():
+    """This season's comparison with Kalshi (model/kalshi_check.py), once it has run."""
+    try:
+        return matchups_tab._read("kalshi.json")
+    except Exception:
+        return {}
+
+
+def verdict(test):
+    """(proven, text): what buying at Kalshi's price has returned so far."""
+    row = next((b for b in test.get("bets", []) if b["market"] == "all"
+                and b["model_above_by"] == 0 and b["screened"]), None)
+    if not row or row["return_error"] is None:
+        return False, ("**Not proven yet.** These picks haven't been tested against enough past Kalshi "
+                       "prices, so treat them as close calls, not free money.")
+    text = (f'On {row["n"]:,} past bets like these in {test["games"]} games this season, '
+            f'{row["hit"]:.0%} hit at an average price of {100 * row["price"]:.0f}¢. After fees that '
+            f'{"made" if row["return"] >= 0 else "lost"} {abs(row["return"]):.0%} per dollar, '
+            f'give or take {2 * row["return_error"]:.0%}.')
+    if row["return"] > 2 * row["return_error"] and test["games"] >= 40:
+        return True, "**Ahead so far.** " + text
+    return False, "**No proven edge.** " + text
+
+
+def _single(leg):
+    st.markdown(
+        f'**{leg["player"]}** ({leg["team"]}) · {leg["bet"]}  \n'
+        f'**{100 * leg["price"]:.0f}¢** on Kalshi · {leg["chance"]:.0%} chance (model alone: '
+        f'{leg["model"]:.0%}) · average return on \\$10 after fees: **{_money(leg["value"])}**'
+        f'{_seen(leg)}')
+    if leg["far_apart"]:
+        st.caption("⚠️ The model and Kalshi are far apart. Check for news before betting.")
+
+
+def _ticket(ticket, number):
+    fair = 10 / ticket["chance"]
+    st.markdown(f'**{number}. {ticket["chance"]:.0%} chance** · leg prices multiply to '
+                f'\\${10 * ticket["pays"]:.0f} on \\$10 · worth it at \\${fair:.0f} or more')
+    for leg in ticket["legs"]:
+        st.markdown(f'- {leg["player"]} ({leg["team"]}) · {leg["bet"]} · '
+                    f'**{100 * leg["price"]:.0f}¢**, {leg["chance"]:.0%}{_seen(leg)}')
+
+
+def _combined(tickets):
+    """What happens when tickets are joined, since every leg has to win."""
+    if len(tickets) < 2:
+        return
+    one, two = tickets[0]["chance"], tickets[1]["chance"]
+    both = value.joint_chance(tickets[0]["legs"] + tickets[1]["legs"])
+    st.caption(f"Keep tickets separate. Tickets 1 and 2 as one ticket would hit {both:.0%} of the time. "
+               f"Played apart, at least one hits about {one + two - both:.0%} of the time.")
+
+
 def _ideas(latest, chosen):
-    """Parlays from the matchups alone, for Kalshi or anywhere the app has no prices."""
-    st.markdown("##### Parlay ideas from the matchups")
+    """Tickets at Kalshi's prices, or from the matchups alone when it can't be reached."""
+    st.markdown("##### Kalshi picks")
     if not any("record" in item for p in latest["players"] for item in p["markets"].values()):
-        st.info("Ideas show up after the model's next run on GitHub.")
+        st.info("Picks show up after the model's next run on GitHub.")
         return
     ids = [g["id"] for g in latest["games"] if _game(g) in chosen]
     legs = st.select_slider("Number of legs", (2, 3, 4), value=3, key="idea_legs")
-    touchdown = st.toggle("Include a touchdown bet", value=True, key="idea_td")
+    touchdown = st.toggle("Include a touchdown bet", value=False, key="idea_td")
+    try:
+        prices = _kalshi_prices(matchups_tab._newest()["made"], latest)
+    except Exception:
+        prices = None
+    if prices:
+        _at_kalshi_prices(latest, ids, prices, legs, touchdown)
+    else:
+        st.info("Kalshi's prices couldn't be loaded, so these come from the matchups alone."
+                if prices is None else "Kalshi has no player prices for these games yet, so these come "
+                "from the matchups alone.")
+        _without_prices(latest, ids, legs, touchdown)
+
+
+def _at_kalshi_prices(latest, ids, prices, legs, touchdown):
+    test = _kalshi_test()
+    proven, text = verdict(test)
+    (st.success if proven else st.warning)(text)
+    low, high = st.slider("Kalshi price per leg (¢)", 20, 85, (40, 60), step=5, key="kalshi_range")
+    weight = test.get("weight")
+    rows = value.kalshi_legs(latest, set(ids), prices, low / 100, high / 100,
+                             value.MODEL_WEIGHT if weight is None else weight)
+    if not rows:
+        st.info("Nothing in this price range passes the checks. Try more games or a wider range, "
+                "or skip these games.")
+        return
+    st.markdown("**Best single bets**")
+    for leg in rows[:5]:
+        _single(leg)
+    if rows[0]["value"] <= 0:
+        st.caption("None of these is priced to make money on average. Passing is the right call.")
+    st.markdown("**Tickets**")
+    found = value.kalshi_ideas(rows, legs, touchdown)
+    if not found:
+        st.info("There aren't enough picks for a ticket that size. Try fewer legs or more games.")
+    for number, ticket in enumerate(found, start=1):
+        _ticket(ticket, number)
+    _combined(found)
+    st.caption(
+        "The chance starts from the middle of Kalshi's bid and ask and moves part of the way toward the "
+        "model. Yardage and catch bets need the model on their side, and are left out if he hasn't done "
+        "it in most of his last 5 games, his workload is falling, he played under 55% of the snaps last "
+        "game, or players in his spot rarely do it against this defense. Kalshi sets its own price for a "
+        "ticket, usually below what the legs multiply to. No player is in two tickets.")
+
+
+def _without_prices(latest, ids, legs, touchdown):
     found = value.ideas(latest, ids, legs, touchdown)
     if not found:
         st.info("There aren't enough good matchup bets in these games. Try more games or fewer legs.")
         return
     for number, idea in enumerate(found, start=1):
         _idea(idea, number)
+    _combined(found)
     said, count = REPLAY[touchdown][legs]
     st.caption(
         f'{legs}-leg ideas built this way hit {said:.0%} of the time in a replay of {count:,} '
-        "single-game ideas from 2022 to 2026. Yardage and catch bets are left out if he hasn't "
-        "done it in most of his last 5 games, his workload is falling, or players in his spot "
-        "rarely do it against this defense. Touchdown bets show the same record but aren't ruled out by it, because it "
-        "didn't predict who scored in past seasons. All overs, no odds credits used. Compare the total payout with the one "
-        "shown: if your app pays less, skip it.")
+        "single-game ideas from 2022 to 2026. All overs, no odds credits used. Compare the total "
+        "payout with the one shown: if your app pays less, skip it.")
 
 
 def _weight(graded):
