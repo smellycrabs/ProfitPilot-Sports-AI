@@ -1,34 +1,34 @@
 {
- "graded_games": 14,
- "did_not_play": 34,
+ "graded_games": 15,
+ "did_not_play": 37,
  "positions": [
   {
    "pos": "QB",
-   "n": 26,
-   "said": 17.5,
-   "got": 13.8,
-   "typical_miss": 5.5
+   "n": 28,
+   "said": 17.6,
+   "got": 13.7,
+   "typical_miss": 5.4
   },
   {
    "pos": "RB",
-   "n": 49,
-   "said": 11.2,
-   "got": 11.4,
-   "typical_miss": 5.8
+   "n": 52,
+   "said": 11.4,
+   "got": 11.5,
+   "typical_miss": 5.7
   },
   {
    "pos": "TE",
-   "n": 30,
-   "said": 8.7,
-   "got": 7.6,
-   "typical_miss": 4.2
+   "n": 32,
+   "said": 8.8,
+   "got": 8.0,
+   "typical_miss": 4.5
   },
   {
    "pos": "WR",
-   "n": 73,
-   "said": 10.2,
+   "n": 77,
+   "said": 10.4,
    "got": 10.5,
-   "typical_miss": 6.4
+   "typical_miss": 6.3
   }
  ],
  "players": [],
@@ -36,32 +36,32 @@
   {
    "from": 0.5,
    "said": 0.547,
-   "hit": 0.533,
-   "n": 302
+   "hit": 0.527,
+   "n": 317
   },
   {
    "from": 0.6,
    "said": 0.65,
-   "hit": 0.673,
-   "n": 275
+   "hit": 0.671,
+   "n": 295
   },
   {
    "from": 0.7,
    "said": 0.748,
-   "hit": 0.777,
-   "n": 282
+   "hit": 0.764,
+   "n": 305
   },
   {
    "from": 0.8,
-   "said": 0.848,
-   "hit": 0.827,
-   "n": 341
+   "said": 0.849,
+   "hit": 0.831,
+   "n": 366
   },
   {
    "from": 0.9,
    "said": 0.945,
-   "hit": 0.931,
-   "n": 390
+   "hit": 0.937,
+   "n": 430
   }
  ],
  "biggest_misses": [
@@ -175,50 +175,24 @@
   "sizes": [
    {
     "legs": 2,
-    "n": 9,
+    "n": 10,
     "hit": 3,
-    "expected": 3.2
+    "expected": 3.7
    },
    {
     "legs": 3,
-    "n": 9,
+    "n": 10,
     "hit": 3,
-    "expected": 2.2
+    "expected": 2.5
    },
    {
     "legs": 4,
-    "n": 9,
+    "n": 10,
     "hit": 2,
-    "expected": 1.5
+    "expected": 1.7
    }
   ],
   "latest": [
-   {
-    "game": "2026_16_CAR_PIT",
-    "chance": 0.183,
-    "legs": [
-     {
-      "name": "Chuba Hubbard",
-      "bet": "Anytime touchdown",
-      "hit": true
-     },
-     {
-      "name": "DK Metcalf",
-      "bet": "3+ catches",
-      "hit": true
-     },
-     {
-      "name": "Germie Bernard",
-      "bet": "20+ receiving yards",
-      "hit": true
-     },
-     {
-      "name": "Tetairoa McMillan",
-      "bet": "50+ receiving yards",
-      "hit": true
-     }
-    ]
-   },
    {
     "game": "2026_16_TEN_LV",
     "chance": 0.22,
@@ -293,6 +267,32 @@
      {
       "name": "George Pickens",
       "bet": "50+ receiving yards",
+      "hit": true
+     }
+    ]
+   },
+   {
+    "game": "2026_16_NYG_DET",
+    "chance": 0.26,
+    "legs": [
+     {
+      "name": "Jahmyr Gibbs",
+      "bet": "Anytime touchdown",
+      "hit": true
+     },
+     {
+      "name": "Malachi Fields",
+      "bet": "2+ catches",
+      "hit": false
+     },
+     {
+      "name": "Sam LaPorta",
+      "bet": "3+ catches",
+      "hit": true
+     },
+     {
+      "name": "Jameson Williams",
+      "bet": "40+ receiving yards",
       "hit": true
      }
     ]
