@@ -1,68 +1,68 @@
 {
- "made": "2026-12-28 18:15",
+ "made": "2026-12-29 11:09",
  "season": 2026,
- "marks": 21884,
- "games": 239,
- "players": 314,
- "same_result": 0.9995,
+ "marks": 14706,
+ "games": 104,
+ "players": 271,
+ "same_result": 0.9998,
  "error": {
-  "kalshi": 0.6175,
-  "model": 0.6289,
-  "blend": 0.617
+  "kalshi": 0.6006,
+  "model": 0.6135,
+  "blend": 0.6005
  },
- "measured_weight": 0.2,
- "better_by": 0.0005,
- "better_by_error": 0.0005,
- "weight": 0.2,
+ "measured_weight": 0.1,
+ "better_by": 0.0002,
+ "better_by_error": 0.0003,
+ "weight": 0.1,
  "bands": [
   {
    "from": 0.15,
-   "n": 3833,
+   "n": 3211,
    "kalshi": 0.196,
-   "model": 0.202,
-   "hit": 0.204
+   "model": 0.198,
+   "hit": 0.2
   },
   {
    "from": 0.25,
-   "n": 3084,
-   "kalshi": 0.299,
-   "model": 0.303,
-   "hit": 0.312
+   "n": 2361,
+   "kalshi": 0.298,
+   "model": 0.292,
+   "hit": 0.307
   },
   {
    "from": 0.35,
-   "n": 3029,
-   "kalshi": 0.401,
-   "model": 0.404,
-   "hit": 0.415
+   "n": 1980,
+   "kalshi": 0.399,
+   "model": 0.385,
+   "hit": 0.41
   },
   {
    "from": 0.45,
-   "n": 3270,
-   "kalshi": 0.501,
-   "model": 0.486,
-   "hit": 0.505
+   "n": 1785,
+   "kalshi": 0.5,
+   "model": 0.477,
+   "hit": 0.519
   },
   {
    "from": 0.55,
-   "n": 3534,
-   "kalshi": 0.599,
-   "model": 0.562,
-   "hit": 0.596
+   "n": 1826,
+   "kalshi": 0.598,
+   "model": 0.569,
+   "hit": 0.604
   },
   {
    "from": 0.65,
-   "n": 3000,
-   "kalshi": 0.696,
-   "model": 0.645,
-   "hit": 0.687
+   "n": 1798,
+   "kalshi": 0.699,
+   "model": 0.67,
+   "hit": 0.706
   },
   {
    "from": 0.75,
-   "n": 2034,
-   "kalshi": 0.798,
-   "model": 0.754,
-   "hit": 0.781
+   "n": 1677,
+   "kalshi": 0.8,
+   "model": 0.776,
+   "hit": 0.79
   }
  ],
  "bets": [
@@ -70,122 +70,122 @@
    "market": "all",
    "model_above_by": 0.0,
    "screened": false,
-   "n": 3123,
-   "price": 0.382,
-   "model": 0.443,
-   "hit": 0.39,
-   "return": -0.0214,
-   "return_error": 0.0307
+   "n": 1581,
+   "price": 0.356,
+   "model": 0.416,
+   "hit": 0.366,
+   "return": -0.0238,
+   "return_error": 0.048
   },
   {
    "market": "all",
    "model_above_by": 0.0,
    "screened": true,
-   "n": 519,
-   "price": 0.643,
-   "model": 0.693,
-   "hit": 0.657,
-   "return": -0.0025,
-   "return_error": 0.0428
+   "n": 416,
+   "price": 0.661,
+   "model": 0.713,
+   "hit": 0.68,
+   "return": 0.0043,
+   "return_error": 0.0458
   },
   {
    "market": "all",
    "model_above_by": 0.05,
    "screened": false,
-   "n": 1446,
-   "price": 0.377,
-   "model": 0.484,
-   "hit": 0.393,
-   "return": -0.0051,
-   "return_error": 0.0396
+   "n": 707,
+   "price": 0.362,
+   "model": 0.468,
+   "hit": 0.369,
+   "return": -0.0232,
+   "return_error": 0.0679
   },
   {
    "market": "all",
    "model_above_by": 0.05,
    "screened": true,
-   "n": 201,
-   "price": 0.589,
-   "model": 0.684,
-   "hit": 0.597,
-   "return": 0.0031,
-   "return_error": 0.0704
+   "n": 165,
+   "price": 0.608,
+   "model": 0.704,
+   "hit": 0.588,
+   "return": -0.0308,
+   "return_error": 0.0799
   },
   {
    "market": "all",
    "model_above_by": 0.1,
    "screened": false,
-   "n": 618,
-   "price": 0.363,
-   "model": 0.517,
-   "hit": 0.403,
-   "return": 0.0645,
-   "return_error": 0.0579
+   "n": 300,
+   "price": 0.357,
+   "model": 0.511,
+   "hit": 0.407,
+   "return": 0.0693,
+   "return_error": 0.0848
   },
   {
    "market": "all",
    "model_above_by": 0.1,
    "screened": true,
-   "n": 73,
-   "price": 0.519,
-   "model": 0.659,
-   "hit": 0.507,
-   "return": -0.0448,
-   "return_error": 0.1186
+   "n": 64,
+   "price": 0.545,
+   "model": 0.683,
+   "hit": 0.578,
+   "return": 0.0464,
+   "return_error": 0.1314
   },
   {
    "market": "py",
    "model_above_by": 0.0,
    "screened": false,
-   "n": 285,
-   "price": 0.469,
-   "model": 0.554,
-   "hit": 0.54,
-   "return": 0.1274,
-   "return_error": 0.0652
+   "n": 113,
+   "price": 0.507,
+   "model": 0.583,
+   "hit": 0.602,
+   "return": 0.1587,
+   "return_error": 0.1019
   },
   {
    "market": "rec",
    "model_above_by": 0.0,
    "screened": false,
-   "n": 895,
-   "price": 0.397,
-   "model": 0.467,
-   "hit": 0.409,
-   "return": 0.0047,
-   "return_error": 0.0459
+   "n": 466,
+   "price": 0.352,
+   "model": 0.419,
+   "hit": 0.358,
+   "return": -0.0159,
+   "return_error": 0.0695
   },
   {
    "market": "ruy",
    "model_above_by": 0.0,
    "screened": false,
-   "n": 336,
-   "price": 0.377,
-   "model": 0.463,
-   "hit": 0.333,
-   "return": -0.1866,
-   "return_error": 0.0657
+   "n": 199,
+   "price": 0.331,
+   "model": 0.416,
+   "hit": 0.312,
+   "return": -0.1683,
+   "return_error": 0.1011
   },
   {
    "market": "ry",
    "model_above_by": 0.0,
    "screened": false,
-   "n": 887,
-   "price": 0.429,
-   "model": 0.489,
-   "hit": 0.439,
-   "return": -0.0176,
-   "return_error": 0.0461
+   "n": 496,
+   "price": 0.397,
+   "model": 0.454,
+   "hit": 0.391,
+   "return": -0.0543,
+   "return_error": 0.0689
   },
   {
    "market": "td",
    "model_above_by": 0.0,
    "screened": false,
-   "n": 720,
-   "price": 0.271,
-   "model": 0.302,
-   "hit": 0.275,
-   "return": -0.0405,
-   "return_error": 0.0627
+   "n": 307,
+   "price": 0.259,
+   "model": 0.29,
+   "hit": 0.283,
+   "return": 0.0398,
+   "return_error": 0.0958
   }
  ]
 }
