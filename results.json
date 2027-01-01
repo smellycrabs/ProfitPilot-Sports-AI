@@ -1,70 +1,77 @@
 {
- "graded_games": 15,
- "did_not_play": 37,
+ "graded_games": 16,
+ "did_not_play": 40,
  "positions": [
   {
    "pos": "QB",
-   "n": 28,
-   "said": 17.6,
-   "got": 13.7,
-   "typical_miss": 5.4
+   "n": 30,
+   "said": 17.7,
+   "got": 14.7,
+   "typical_miss": 5.6
   },
   {
    "pos": "RB",
-   "n": 52,
-   "said": 11.4,
-   "got": 11.5,
-   "typical_miss": 5.7
+   "n": 56,
+   "said": 11.5,
+   "got": 11.7,
+   "typical_miss": 5.8
   },
   {
    "pos": "TE",
-   "n": 32,
-   "said": 8.8,
-   "got": 8.0,
-   "typical_miss": 4.5
+   "n": 34,
+   "said": 8.7,
+   "got": 7.8,
+   "typical_miss": 4.4
   },
   {
    "pos": "WR",
-   "n": 77,
-   "said": 10.4,
-   "got": 10.5,
-   "typical_miss": 6.3
+   "n": 81,
+   "said": 10.6,
+   "got": 11.2,
+   "typical_miss": 6.6
   }
  ],
  "players": [],
  "chances": [
   {
    "from": 0.5,
-   "said": 0.547,
-   "hit": 0.527,
-   "n": 317
+   "said": 0.546,
+   "hit": 0.54,
+   "n": 341
   },
   {
    "from": 0.6,
-   "said": 0.65,
-   "hit": 0.671,
-   "n": 295
+   "said": 0.649,
+   "hit": 0.679,
+   "n": 318
   },
   {
    "from": 0.7,
    "said": 0.748,
-   "hit": 0.764,
-   "n": 305
+   "hit": 0.775,
+   "n": 329
   },
   {
    "from": 0.8,
    "said": 0.849,
-   "hit": 0.831,
-   "n": 366
+   "hit": 0.833,
+   "n": 389
   },
   {
    "from": 0.9,
    "said": 0.945,
-   "hit": 0.937,
-   "n": 430
+   "hit": 0.938,
+   "n": 466
   }
  ],
  "biggest_misses": [
+  {
+   "name": "Ja'Marr Chase",
+   "pos": "WR",
+   "team": "CIN",
+   "said": 20.6,
+   "got": 51.5
+  },
   {
    "name": "Samaje Perine",
    "pos": "RB",
@@ -136,11 +143,11 @@
    "got": 5.6
   },
   {
-   "name": "Jacory Croskey-Merritt",
+   "name": "Derrick Henry",
    "pos": "RB",
-   "team": "WAS",
-   "said": 10.0,
-   "got": 24.2
+   "team": "BAL",
+   "said": 13.0,
+   "got": 27.7
   },
   {
    "name": "Parker Washington",
@@ -150,75 +157,42 @@
    "got": 1.4
   },
   {
+   "name": "Jacory Croskey-Merritt",
+   "pos": "RB",
+   "team": "WAS",
+   "said": 10.0,
+   "got": 24.2
+  },
+  {
    "name": "Derrick Henry",
    "pos": "RB",
    "team": "BAL",
    "said": 15.4,
    "got": 1.4
-  },
-  {
-   "name": "Khalil Shakir",
-   "pos": "WR",
-   "team": "BUF",
-   "said": 12.5,
-   "got": 26.3
-  },
-  {
-   "name": "Calvin Ridley",
-   "pos": "WR",
-   "team": "TEN",
-   "said": 6.2,
-   "got": 19.1
   }
  ],
  "parlays": {
   "sizes": [
    {
     "legs": 2,
-    "n": 10,
+    "n": 11,
     "hit": 3,
-    "expected": 3.7
+    "expected": 4.1
    },
    {
     "legs": 3,
-    "n": 10,
+    "n": 11,
     "hit": 3,
-    "expected": 2.5
+    "expected": 2.8
    },
    {
     "legs": 4,
-    "n": 10,
+    "n": 11,
     "hit": 2,
-    "expected": 1.7
+    "expected": 1.9
    }
   ],
   "latest": [
-   {
-    "game": "2026_16_TEN_LV",
-    "chance": 0.22,
-    "legs": [
-     {
-      "name": "Tony Pollard",
-      "bet": "Anytime touchdown",
-      "hit": true
-     },
-     {
-      "name": "Elic Ayomanor",
-      "bet": "25+ receiving yards",
-      "hit": true
-     },
-     {
-      "name": "Fernando Mendoza",
-      "bet": "200+ passing yards",
-      "hit": true
-     },
-     {
-      "name": "Gunnar Helm",
-      "bet": "20+ receiving yards",
-      "hit": false
-     }
-    ]
-   },
    {
     "game": "2026_16_SF_KC",
     "chance": 0.196,
@@ -294,6 +268,32 @@
       "name": "Jameson Williams",
       "bet": "40+ receiving yards",
       "hit": true
+     }
+    ]
+   },
+   {
+    "game": "2026_17_BAL_CIN",
+    "chance": 0.184,
+    "legs": [
+     {
+      "name": "Chase Brown",
+      "bet": "Anytime touchdown",
+      "hit": false
+     },
+     {
+      "name": "Ja'Kobi Lane",
+      "bet": "2+ catches",
+      "hit": true
+     },
+     {
+      "name": "Ja'Marr Chase",
+      "bet": "60+ receiving yards",
+      "hit": true
+     },
+     {
+      "name": "Mark Andrews",
+      "bet": "20+ receiving yards",
+      "hit": false
      }
     ]
    }
