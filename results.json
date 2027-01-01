@@ -150,18 +150,18 @@
    "got": 27.7
   },
   {
-   "name": "Parker Washington",
-   "pos": "WR",
-   "team": "JAX",
-   "said": 15.6,
-   "got": 1.4
-  },
-  {
    "name": "Jacory Croskey-Merritt",
    "pos": "RB",
    "team": "WAS",
    "said": 10.0,
    "got": 24.2
+  },
+  {
+   "name": "Parker Washington",
+   "pos": "WR",
+   "team": "JAX",
+   "said": 15.6,
+   "got": 1.4
   },
   {
    "name": "Derrick Henry",
